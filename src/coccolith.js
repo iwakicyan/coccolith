@@ -34,6 +34,8 @@ import { addLedBoard } from './ledBoard.js'
 import { createPixelGround } from './pixelGround.js'
 import { SHITABA_TILES } from './pixelArt/ground/shitaba.js'
 import { EF_TILES } from './pixelArt/ground/ef.js'
+import { KSBN_TILES } from './pixelArt/ground/ksbn.js'
+import { KBW_TILES } from './pixelArt/ground/kbw.js'
 import { sparkleAreaContainsFn } from './sparkleFountain.js'
 import { applyNightEnv } from './nightEnv.js'
 import { createForest1 } from '../my-3d-parts/parts/forest1.jsx'
@@ -562,13 +564,13 @@ export function createCoccolith({ renderer = null } = {}) {
   const SHITABA_SHRINK_DEG = (5 / R_C) * (180 / Math.PI)
   const SHITABA_CIRCLES = [{ lat: 54.6, lon: -36.6, r: 70 }]
     .map(c => ({ dir: dirOf(c.lat, c.lon), cosR: Math.cos(c.r / (R_C + LAND_LIFT)) }))
+  const shitabaContains = (lat, lon) => lon <= SHITABA_LON_MAX && ((_polyContains(lat, lon, SHITABA_AREA) &&
+    SHITABA_AREA.every((a, i) => { const b = SHITABA_AREA[(i + 1) % SHITABA_AREA.length]
+      return _distToSeg(lat, lon, a.lat, a.lon, b.lat, b.lon) >= SHITABA_SHRINK_DEG })) ||
+    SHITABA_CIRCLES.some(c => dirOf(lat, lon).dot(c.dir) >= c.cosR))
   group.add(createPixelGround({
     terrainGeo: geo, segs: TERRAIN_SEGS, tiles: SHITABA_TILES, name: 'shitaba', bakeKey: 'shitaba',
-    center: { lat: 54, lon: -5 },
-    contains: (lat, lon) => lon <= SHITABA_LON_MAX && ((_polyContains(lat, lon, SHITABA_AREA) &&
-      SHITABA_AREA.every((a, i) => { const b = SHITABA_AREA[(i + 1) % SHITABA_AREA.length]
-        return _distToSeg(lat, lon, a.lat, a.lon, b.lat, b.lon) >= SHITABA_SHRINK_DEG })) ||
-      SHITABA_CIRCLES.some(c => dirOf(lat, lon).dot(c.dir) >= c.cosR)),
+    center: { lat: 54, lon: -5 }, contains: shitabaContains,
   }))
 
   // --- EF: 光の粒の立ちのぼり（constants.js の SPARKLE_AT）の 2 か所の地面に、ドット絵の EF（9 枚＋カケ 6 枚）を貼る（pixelGround.js） ---
@@ -599,6 +601,65 @@ export function createCoccolith({ renderer = null } = {}) {
     [{lat:-44,lon:-134},{lat:-67,lon:-114},{lat:-67,lon:-151.6}],
   ]
   for (const [n, poly] of FIELD01_AREAS.entries()) group.add(createGrassField(poly, noise3D, GRASS_KIND_2, [cakestandHole], `field01-${n + 1}`))
+
+  // --- ksbn / kbw: 緑の陸地の広く空いているところと草地に、ドット絵の ksbn・kbw（どちらも 9 枚＋カケ 6 枚）を穴だらけにまばらに貼る（pixelGround.js） ---
+  //   KSBN_AT: 貼る場所の真ん中。道・山・島[GF]・建物を避けて、半径 60m の円がほぼ空き地に収まるところを選んだ
+  //     前の 12 か所は草の生えていないところ、後ろの 8 か所は草地（grass2・field01-1・field01-3・grass4・grass3）の中
+  //     その次の 2 か所は掲示板の板が 5 枚刺さっている草地（grass3。板の広場の真ん中 lat 53.7・lon -150）で、ksbn（広場の上）と kbw（その南東）を隣り合わせにする
+  //     その次の 2 か所は草の生えていないところ（lat -76・lon 129 と lat 11・lon -174）
+  //     最後の 1 か所は下葉の草地のうち、下葉のドット絵を貼っていない lon 25 より先（草だけ 3 割の密度で生えている）
+  //     下葉の草地のうち、下葉のドット絵を貼っているところ（lon 25 まで）は選ばない
+  //   1 か所おきに ksbn と kbw（ksbn の青を白と黒にした版）にする（偶数番目が ksbn）
+  //   範囲は EF と同じギザギザの縁の円（真ん中から 50m の ±60%）。そのうち、下葉のドット絵（まわり 6m も）・道（縁から 3m）・島[GF]・KSBN_AVOID にかかるところは貼らない
+  //   隣の場所と範囲が重なるところは、真ん中が近い方だけに貼る（どちらからも KSBN_SPLIT (m) 以上近い側だけ。重ねて貼るとちらつくので、境目は少しあける）
+  //   平らな陸地だけに貼る（山・海岸の坂には貼らない）
+  //   holes: 穴（pixelGround.js の holes）。かたまりがパターンに見えないよう、小さい穴（1〜2 マス）だけを縁にもかかるように（gap: 0）開けてまばらにする
+  //     smallRate: マス 1 つあたりの小さい穴の数。0.24 でマスはだいたい 6 割残る（0.5 くらいで半分。1 マス幅のところはできないので、それより増やしてもほとんど減らない）
+  //   opacity: 不透明度（下の地面が透けて見える）
+  const KSBN_AT = [
+    { lat: -70.5, lon:  76.1 }, { lat: -10.5, lon:  16.8 }, { lat: -12.0, lon: -69.6 }, { lat: -60.0, lon: -93.0 },
+    { lat: -12.0, lon: -103.3 }, { lat: -39.0, lon:  16.9 }, { lat: -25.5, lon:  49.3 }, { lat:  12.0, lon:  60.8 },
+    { lat:  33.0, lon: -13.7 }, { lat: -18.0, lon: 149.6 }, { lat:  58.5, lon: 153.0 }, { lat:  61.5, lon:  74.6 },
+    { lat: -42.0, lon:  77.0 }, { lat:  37.0, lon: -104.9 }, { lat:  18.0, lon: -128.5 }, { lat: -45.0, lon: -133.3 },
+    { lat:  50.0, lon: 115.0 }, { lat: -55.0, lon:  50.0 }, { lat:  53.7, lon: -150.0 }, { lat:  47.0, lon: -140.0 },
+    { lat: -76.0, lon: 129.0 }, { lat:  11.0, lon: -174.0 }, { lat:  61.0, lon:  41.0 },
+  ]
+  //   KSBN_AVOID: 貼らない円（建物の足もと）。r (m)
+  const KSBN_AVOID = [{ ...TREEHOUSE_AT, r: 30 }, { lat: 55.0, lon: -169.3, r: 8 }]   // ツリーハウス・その横の自販機
+    .map(a => ({ dir: dirOf(a.lat, a.lon), r: a.r }))
+  const KSBN_SPLIT = 5
+  const KSBN_EDGE = { edgeAmp: 0.6, edgeFreq: 3 }
+  const KSBN_HOLES = { big: 0, smallRate: 0.24, gap: 0 }
+  const KSBN_OPACITY = 0.8
+  const KSBN_ROAD_CLEAR = ROAD_HALF_WIDTH + 3
+  //   下葉のドット絵を貼っているところ（草地の多角形のうち lon 25 まで）と、そのまわり 1 マス（6m）には貼らない。マス目がずれているので、重ならないよう 1 マスあける
+  const SHITABA_NEAR_DEG = (6 / R_C) * (180 / Math.PI)
+  const nearShitaba = (lat, lon) => {
+    const dLon = SHITABA_NEAR_DEG / Math.max(0.1, Math.cos(lat * Math.PI / 180))
+    return [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]].some(([a, b]) => shitabaContains(lat + a * SHITABA_NEAR_DEG, lon + b * dLon))
+  }
+  const ksbnFree = (lat, lon) => {
+    if (lat >= 0 && lat <= 36 && lon >= 72 && lon <= 108) return false   // 島[GF]（緑ではない）
+    if (nearShitaba(lat, lon)) return false                              // 下葉と重ねない
+    const d = dirOf(lat, lon)
+    if (KSBN_AVOID.some(a => d.angleTo(a.dir) * (R_C + LAND_LIFT) < a.r)) return false
+    return roadSegs.every(s => arcDistToSeg(d.x, d.y, d.z, s) >= KSBN_ROAD_CLEAR)
+  }
+  const ksbnDirs = KSBN_AT.map(({ lat, lon }) => dirOf(lat, lon))
+  const ksbnNearest = (d, n) => {   // d がほかのどの場所の真ん中よりも、場所 n の真ん中に KSBN_SPLIT 以上近いか
+    const own = d.angleTo(ksbnDirs[n]) * (R_C + LAND_LIFT)
+    return ksbnDirs.every((o, k) => k === n || own + KSBN_SPLIT <= d.angleTo(o) * (R_C + LAND_LIFT))
+  }
+  for (const [n, { lat, lon }] of KSBN_AT.entries()) {
+    const inArea = sparkleAreaContainsFn(dirOf(lat, lon), R_C + LAND_LIFT, { edgeSeed: 101 + n, ...KSBN_EDGE })
+    const kbw = n % 2 === 1
+    group.add(createPixelGround({
+      terrainGeo: geo, segs: TERRAIN_SEGS, center: { lat, lon },
+      contains: (la, lo) => { const d = dirOf(la, lo); return inArea(d) && ksbnNearest(d, n) && ksbnFree(la, lo) },
+      tiles: kbw ? KBW_TILES : KSBN_TILES, name: kbw ? 'kbw' : 'ksbn', opacity: KSBN_OPACITY,
+      holes: { ...KSBN_HOLES, seed: `ksbn-hole-${n + 1}` }, bakeKey: `ksbn${n + 1}`,
+    }))
+  }
 
   // --- ランドマーク: ChairTree (lat=65, lon=-180) ---------------
   const chairTreeWrapper = new THREE.Group()

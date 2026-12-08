@@ -17,9 +17,11 @@ import { bakeBits } from './bake.js'
 //    坂に貼るときは細かく分け、少し高く浮かせて地形の折れ目に潜らないようにする
 //  flatOnly: true なら平らな陸地（高さ R_C + LAND_LIFT）だけに貼り、坂（海岸・山）には貼らない。false なら坂にも沿わせて貼る
 //  opacity: 不透明度（1 で透けない。1 より小さいと下の地面が透けて見える）
-//  holes: 穴 { big, small, seed, at }
+//  holes: 穴 { big, small, smallRate, seed, at, gap }
 //    big / small: 乱数で開ける大きい穴・小さい穴の数（形は HOLE_SHAPES）。seed: 場所と形を決める乱数の種（開くたびには変わらない）
-//      範囲の縁からは 2 マス以上離す。穴同士はくっついてもよい（1 つの大きい穴になる）。1 マス幅のところができる置き方はしない。入りきらなければ数は減る
+//      smallRate: small の代わりに、穴を開ける前のマスの数 × smallRate 個の小さい穴を開ける（範囲の広さが違っても同じくらいの密度になる）
+//      範囲の縁からは gap マス以上離す（既定 2。0 なら縁にかかってもよく、縁がえぐれる）。穴同士はくっついてもよい（1 つの大きい穴になる）
+//      1 マス幅のところができる置き方はしない。入りきらなければ数は減る
 //    at: 場所を決めて開ける 1 マスの穴 [{ lat, lon }]（その地点にいちばん近いマス）
 //  bakeKey: あれば、範囲に入るマスのどれが平らで貼れるかを書き出しておいたもの（bake.js）から読む（地面の高さを測らずに済む）
 const TILE_DEFAULT = 6      // 1 枚の大きさ (m)
@@ -207,18 +209,20 @@ export function createPixelGround({ terrainGeo, segs, contains, center, tiles, n
       if (best && Math.acos(Math.min(1, bestDot)) * R < TILE) { cells.delete(best); holeCells.add(best) }
     }
     // 乱数の穴：大きい穴から順に、形（HOLE_SHAPES）と場所を選ぶ
-    //   穴のまわり 2 マスが、絵のマスか、もう開けた穴のマスのところだけ（範囲の縁から 2 マス以上離れる）
+    //   穴のまわり gap マスが、絵のマスか、もう開けた穴のマスのところだけ（範囲の縁から gap マス以上離れる）
     //   開けたせいで 1 マス幅のところができるなら、やめて選び直す
     const rng = Alea(holes.seed ?? 'holes')
+    const gap = holes.gap ?? 2
+    const count = { big: holes.big ?? 0, small: holes.smallRate != null ? Math.round(cells.size * holes.smallRate) : holes.small ?? 0 }
     for (const size of ['big', 'small']) {
       const shapes = HOLE_SHAPES[size]
-      for (let made = 0, tries = 0; made < (holes[size] ?? 0) && tries < 1000; tries++) {
+      for (let made = 0, tries = 0; made < count[size] && tries < Math.max(1000, count[size] * 20); tries++) {
         const list = [...cells.keys()]
         if (!list.length) break
         const [i0, j0] = list[Math.floor(rng() * list.length)].split(',').map(Number)
         const [w, hgt] = shapes[Math.floor(rng() * shapes.length)]
         let ok = true
-        for (let a = -2; a < w + 2 && ok; a++) for (let b = -2; b < hgt + 2 && ok; b++) {
+        for (let a = -gap; a < w + gap && ok; a++) for (let b = -gap; b < hgt + gap && ok; b++) {
           const kk = key(i0 + a, j0 + b)
           const inside = a >= 0 && a < w && b >= 0 && b < hgt
           if (inside ? !cells.has(kk) : !cells.has(kk) && !holeCells.has(kk)) ok = false
