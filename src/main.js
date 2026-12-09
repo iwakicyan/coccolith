@@ -1926,7 +1926,41 @@ const spriteFlyers = Object.values(import.meta.glob('./pixelArt/flyers/*.js', { 
 // 地球儀のような大きな球（bigSphere.js）: 星の表面をらせんを描いて南極と北極の間を行き来しながら、45° 傾けた軸で自転する
 //   sphere: 経度 0 から出て、北へ進むとき経度が増える向きに 4 周するらせん
 //   sphere2: 逆回り（経度が減る向き）のらせん。1 周（南極 → 北極 → 南極）の半分ずらす（sphere が南極にいるとき北極にいる）。外側は黒ではなく #ffeabd。速さは 0.8m/s（sphere は 1m/s）
+//   sphere3: 半径 100m のワイヤーフレーム（線は #204691・不透明度 0.5）。sphere と同じらせんを 0.6m/s で進む。下 60% を埋め（中心は地面より下）、自転しない（極の軸は真上）。中に入っても霧・空は変えない
 //   sky: カメラが球の中にいるときの空（背景）の色。霧はかけない
+const sphere3 = createBigSphere({ scene, name: 'sphere3', lon: 0, turns: 4, phase: 0, speed: 0.6, radius: 100, wireframe: true, opacity: 0.5, color: '#204691', bury: 0.6, tilt: 0, spin: 0 })
+// sphere3 の中にカメラがいる間は、世界をぜんぶワイヤーフレームで描く（線の引き方を変えるだけでシェーダーは増えない）
+//   切り替えるときにシーンのマテリアルを集め直す（あとから出てくるもの（泡玉など）も入る）。もともとワイヤーフレームのものは触らない
+let worldWireframe = false
+const _wireMats = new Set()
+function setWorldWireframe(on) {
+  if (on === worldWireframe) return
+  worldWireframe = on
+  if (on) {
+    scene.traverse(o => {
+      if (!o.isMesh) return
+      for (const m of [o.material].flat()) if (m && 'wireframe' in m && !m.wireframe) { m.wireframe = true; _wireMats.add(m) }
+    })
+  } else {
+    for (const m of _wireMats) m.wireframe = false
+    _wireMats.clear()
+  }
+}
+// sphere4: 線が #592538（不透明度 0.5）のワイヤーフレームの球。大きさ（半径 100m）・埋める量（60%）は sphere3 と同じ、自転は sphere と同じ（45° 傾き・10 分で 1 回転）
+//   sphere2 と同じ向きの逆回りのらせんを、経度 90 から出て 1 周の 4 分の 1 ずらし、0.9m/s で進む
+//   中にカメラがいる間は、画面（3D の絵の canvas）に CSS の sepia フィルターをかけて景色をセピア色にする（シェーダーは増えない。HUD やボタンにはかからない）
+//   画質も落とす：描く解像度を SPHERE4_PIXEL_RATIO（CSS の 1 ピクセルあたり）にして、canvas を引き伸ばすときにぼかさず四角いドットのまま拡大する
+const sphere4 = createBigSphere({ scene, name: 'sphere4', lon: 90, turns: -4, phase: 0.25, speed: 0.9, radius: 100, wireframe: true, opacity: 0.5, color: '#592538', bury: 0.6 })
+const SPHERE4_PIXEL_RATIO = 0.2    // 5×5 ピクセルで 1 ドット
+let sepiaOn = false, normalPixelRatio = 1
+function setSepia(on) {
+  if (on === sepiaOn) return
+  sepiaOn = on
+  canvas.style.filter = on ? 'sepia(1)' : ''
+  canvas.style.imageRendering = on ? 'pixelated' : ''
+  if (on) normalPixelRatio = renderer.getPixelRatio()
+  renderer.setPixelRatio(on ? SPHERE4_PIXEL_RATIO : normalPixelRatio)
+}
 const bigSpheres = [
   { ...createBigSphere({ scene, name: 'sphere',  lon: 0, turns: 4,  phase: 0 }), sky: _bgColorNormal },
   { ...createBigSphere({ scene, name: 'sphere2', lon: 0, turns: -4, phase: 0.5, color: '#ffeabd', speed: 0.8 }), sky: new THREE.Color(0x6b7be3) },
@@ -1982,6 +2016,10 @@ function animate() {
   veth.rotation.y += 0.003 * k30
   vethOrbitGroup.rotateY((Math.PI * 2 / VETH_ORBIT_PERIOD) * dt)
   for (const bs of bigSpheres) bs.update()
+  sphere3.update()
+  setWorldWireframe(sphere3.contains(camera.position))
+  sphere4.update()
+  setSepia(sphere4.contains(camera.position))
 
   // 海面球: veth方向へ TIDE_SHIFT ずらす（潮汐効果）
   veth.getWorldPosition(_vethWorldPos)
