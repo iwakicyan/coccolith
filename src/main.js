@@ -1694,10 +1694,10 @@ const bluedogs = createBluedogWalkers({
 })
 
 // ゆっくり進む岩（wanderRocks.js）: 星のランダムな場所に 50 個置き、それぞれ大円に沿って 1〜2cm/s で進める。場所は端末の時計で決める
-// 地面は乗りものを含まない地形（baseTerrainMeshes）で測る
+// 地面は乗りものを含まない地形（baseTerrainMeshes）で測る。建物（colliders）は囲む円のふちに沿って回り込む
 const _rockGroundHits = []
 const wanderRocks = createWanderRocks({
-  scene, count: 50,
+  scene, count: 50, obstacles: colliders,
   getGround: dir => {
     _groundOrigin.copy(dir).multiplyScalar((R_C + LAND_LIFT) * 1.5)
     raycaster.set(_groundOrigin, _groundRayDir.copy(dir).negate())
