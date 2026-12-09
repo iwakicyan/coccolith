@@ -45,6 +45,7 @@ import { createYanagi } from './yanagi.js'
 import { createKaniWalkers } from './kani.js'
 import { createTsue } from '../my-3d-parts/parts/tsue.js'
 import { createEda } from '../my-3d-parts/parts/eda.js'
+import { createSphere } from '../my-3d-parts/parts/sphere.js'
 import { createBirdFlock } from './birdFlight.js'
 import { createMicroraptorTour } from './microraptorFlight.js'
 import { createAominoumiushiTour } from './aominoumiushiFlight.js'
@@ -1922,6 +1923,82 @@ const spriteFlyers = Object.values(import.meta.glob('./pixelArt/flyers/*.js', { 
     scene, art, count: art.count, dot: SPRITE_DOT * (art.scale ?? 1), speed: SPEED * 0.6, altitude: FLYER_H,
   }))
 
+// 球（my-3d-parts/parts/sphere.js）: 半径 BIG_SPHERE_R (m) の球を、下 BIG_SPHERE_BURY（直径に対する割合）だけ地面（半径 R_C）に埋めて、
+//   南極から北極へ、星の表面をらせんを描いて進める（緯度を一定の割合で上げながら、経度を BIG_SPHERE_TURNS 周回す）
+//   北極に着いたら、そのまま北極を突っ切って反対側へ下りるらせんで南極へ戻り、また北極へ…をくり返す（向きが急に変わらない）
+//   進む速さは地面の上で BIG_SPHERE_SPEED (m/s) に保つ（極の近くでは経度の 1 周が短いので、速さで進み方を決める）
+//   転がさずに自転させる：自転の軸（球の経線が集まる極の軸）は、その場の真上から進む向きへ BIG_SPHERE_TILT 度傾ける
+//     BIG_SPHERE_SPIN 秒で 1 回転（上から見て反時計回り）
+//   場所と自転の角度は端末の時計（Date.now()）から決めるので、いつ開いても・だれが見ても同じ所を同じ向きで回っている
+//     1970-01-01 0:00 UTC に南極を出たことにして、そこからの道のり = 速さ × 経過時間 で場所を決める
+//   陰影はつけない（光を受けない MeshBasicMaterial にして、部品の色をそのまま塗る）。影も落とさない・受けない
+//   内側の面はぜんぶ透明にする（内側のメッシュを外す）。見えるのは後ろの半分の外側（黒）だけで、開いた側からは向こうが透ける
+const BIG_SPHERE_R = 50, BIG_SPHERE_BURY = 0.2
+const BIG_SPHERE_LON = 0        // 南極を出るときの経度
+const BIG_SPHERE_TURNS = 4      // 南極から北極までに経度を回す周の数
+const BIG_SPHERE_SPEED = 1      // 地面の上を進む速さ (m/s)
+const BIG_SPHERE_TILT = 45      // 自転の軸の傾き（度。真上から進む向きへ）
+const BIG_SPHERE_SPIN = 600     // 自転の 1 回転の秒数
+const bigSphere = createSphere({ radius: BIG_SPHERE_R })
+bigSphere.remove(bigSphere.getObjectByName('内側'))
+bigSphere.traverse(o => {
+  if (o.isMesh) o.material = new THREE.MeshBasicMaterial({ color: o.material.color, side: o.material.side })
+})
+bigSphere.name = 'bigSphere'
+scene.add(bigSphere)
+const BIG_SPHERE_DIST = R_C + BIG_SPHERE_R * (1 - 2 * BIG_SPHERE_BURY)   // 星の中心から球の中心まで
+// 南極から北極までの道のり (m) の表。t（0=南極・1=北極。緯度は t に比例）ごとに地面の上の道のりを積み上げる
+const BS_TABLE_N = 4000
+const bsTable = new Float64Array(BS_TABLE_N + 1)
+for (let i = 0; i < BS_TABLE_N; i++) {
+  const cosLat = Math.cos((-90 + 180 * (i + 0.5) / BS_TABLE_N) * Math.PI / 180)
+  bsTable[i + 1] = bsTable[i] + R_C * Math.hypot(Math.PI, cosLat * 2 * Math.PI * BIG_SPHERE_TURNS) / BS_TABLE_N
+}
+const BS_HALF = bsTable[BS_TABLE_N]   // 南極 → 北極の道のり
+const BS_LAP  = BS_HALF * 2           // 南極 → 北極 → 南極の 1 周
+// 南極からの道のり d (m) → t
+function bsTOf(d) {
+  let lo = 0, hi = BS_TABLE_N
+  while (hi - lo > 1) { const m = (lo + hi) >> 1; if (bsTable[m] <= d) lo = m; else hi = m }
+  return (lo + (d - bsTable[lo]) / (bsTable[hi] - bsTable[lo])) / BS_TABLE_N
+}
+// 1 周の中の道のり d（0〜BS_LAP の外も可）→ 球の中心の向き（単位ベクトル）
+function bigSphereDir(d, out) {
+  d = ((d % BS_LAP) + BS_LAP) % BS_LAP
+  const up = d < BS_HALF
+  const t = up ? bsTOf(d) : bsTOf(BS_LAP - d)
+  const u = up ? t : 2 - t
+  const lon = BIG_SPHERE_LON + 360 * BIG_SPHERE_TURNS * u + (up ? 0 : 180)   // 北極を突っ切ると経度が 180° 反対側になる
+  return out.copy(dirOf(-90 + 180 * t, lon))
+}
+const _bsDir  = new THREE.Vector3()
+const _bsFwd  = new THREE.Vector3()
+const _bsSide = new THREE.Vector3()
+const _bsAxis = new THREE.Vector3()
+const _bsX    = new THREE.Vector3()
+const _bsM    = new THREE.Matrix4()
+const _bsQ    = new THREE.Quaternion()
+const _bsY    = new THREE.Vector3(0, 1, 0)
+function updateBigSphere(nowMs = Date.now()) {
+  const sec = nowMs / 1000
+  const d = (sec * BIG_SPHERE_SPEED) % BS_LAP
+  bigSphereDir(d, _bsDir)
+  bigSphere.position.copy(_bsDir).multiplyScalar(BIG_SPHERE_DIST)
+  // 進む向き（1m 先との差を、その場の地面に沿わせる）
+  bigSphereDir(d + 1, _bsFwd).sub(_bsDir)
+  _bsFwd.addScaledVector(_bsDir, -_bsFwd.dot(_bsDir)).normalize()
+  // 自転の軸 = 真上を進む向きへ傾けたもの。球の y（極の軸）をそこへ、z（開いた側）を進む向きの横へ合わせてから、y まわりに回す
+  const tilt = BIG_SPHERE_TILT * Math.PI / 180
+  _bsAxis.copy(_bsDir).multiplyScalar(Math.cos(tilt)).addScaledVector(_bsFwd, Math.sin(tilt))
+  _bsSide.crossVectors(_bsDir, _bsFwd)                // 横（軸とも直交）
+  _bsX.crossVectors(_bsAxis, _bsSide)
+  _bsM.makeBasis(_bsX, _bsAxis, _bsSide)
+  bigSphere.quaternion.setFromRotationMatrix(_bsM)
+  _bsQ.setFromAxisAngle(_bsY, (sec % BIG_SPHERE_SPIN) / BIG_SPHERE_SPIN * Math.PI * 2)
+  bigSphere.quaternion.multiply(_bsQ)
+}
+updateBigSphere()
+
 // 地平線の向こう（星の裏）に隠れたものを描かない（horizonCull.js）。星はいちばん低い海底（356m）より少し小さい球とみなす
 // 地形メッシュは地面を測るレイキャストに使うので隠さない
 const horizonCull = createHorizonCull({ scene, radius: R_C - 4, exclude: new Set(terrainMeshes) })
@@ -1938,6 +2015,7 @@ function animate() {
   // veth 自転 + 公転（2時間で1周）
   veth.rotation.y += 0.003 * k30
   vethOrbitGroup.rotateY((Math.PI * 2 / VETH_ORBIT_PERIOD) * dt)
+  updateBigSphere()
 
   // 海面球: veth方向へ TIDE_SHIFT ずらす（潮汐効果）
   veth.getWorldPosition(_vethWorldPos)
