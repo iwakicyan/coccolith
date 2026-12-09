@@ -1693,7 +1693,7 @@ const bluedogs = createBluedogWalkers({
   waterLevel: R_OCEAN + TIDE_SHIFT, spawn: { dir: pDir, fwd: pFwd },
 })
 
-// ゆっくり進む岩（wanderRocks.js）: 星のランダムな場所に 50 個置き、それぞれ大円に沿って 0.5〜1.5cm/s で進める。場所は端末の時計で決める
+// ゆっくり進む岩（wanderRocks.js）: 星のランダムな場所に 50 個置き、それぞれ大円に沿って 1〜2cm/s で進める。場所は端末の時計で決める
 // 地面は乗りものを含まない地形（baseTerrainMeshes）で測る
 const _rockGroundHits = []
 const wanderRocks = createWanderRocks({
