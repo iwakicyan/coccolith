@@ -55,6 +55,7 @@ import { rasenFloor, RASEN } from '../my-3d-parts/landmark/rasen.js'
 import { PLANK_POST_INSET } from './rasenPair.js'
 import { addBoardNotes, openBoardNotes, isBoardNotesOpen, noteCoinTarget } from './boardNotes.js'
 import { addGroundGlow } from './doorGlow.js'
+import { createWanderRocks } from './wanderRocks.js'
 
 // ============================================================
 //  LMF — Layout Master File
@@ -126,6 +127,7 @@ for (const m of terrainMeshes) {
 }
 oceanMesh.receiveShadow = true
 scene.add(coccolith)
+const baseTerrainMeshes = terrainMeshes.slice()   // 乗りもの（あとで terrainMeshes に足す）を含まない地形だけ（ゆっくり進む岩が乗りものに乗らないように）
 
 const VETH_ORBIT_PERIOD = 2 * 3600            // 2時間（秒）
 const TIDE_SHIFT = 1.5                        // 潮汐: 海面球を veth の方向へずらす量 (m)。veth 側が満潮、反対側が干潮
@@ -1691,6 +1693,20 @@ const bluedogs = createBluedogWalkers({
   waterLevel: R_OCEAN + TIDE_SHIFT, spawn: { dir: pDir, fwd: pFwd },
 })
 
+// ゆっくり進む岩（wanderRocks.js）: 星のランダムな場所に 50 個置き、それぞれ大円に沿って 0.5〜1.5cm/s で進める。場所は端末の時計で決める
+// 地面は乗りものを含まない地形（baseTerrainMeshes）で測る
+const _rockGroundHits = []
+const wanderRocks = createWanderRocks({
+  scene, count: 50,
+  getGround: dir => {
+    _groundOrigin.copy(dir).multiplyScalar((R_C + LAND_LIFT) * 1.5)
+    raycaster.set(_groundOrigin, _groundRayDir.copy(dir).negate())
+    _rockGroundHits.length = 0
+    raycaster.intersectObjects(baseTerrainMeshes, false, _rockGroundHits)
+    return _rockGroundHits.length ? _rockGroundHits[0].point.length() : R_C
+  },
+})
+
 // スニーカーの小鳥（my-3d-parts/parts/sneaker.js の 3D モデル。sneaker.js）: 高さ 1m、開くたびに陸のランダムな地点に 6 組（一足ずつ）出して、右足・左足の順に交互に飛ばす
 // そのうち 3 組は靴の赤い部分（はき口と甲）をブルーにする
 const SNEAKER_BLUE = 0x3e5f9a
@@ -2294,6 +2310,7 @@ function animate() {
     for (const w of spriteWalkers) w.update(dt, camera, sabForSprites)
     bluedogs.update(dt)
     sneakers.update(dt)
+    wanderRocks.update(Date.now())
     awadamas.update(dt, pDir)
     waterRipples.update(dt)
     for (const f of birdFlocks) f.update(dt)
