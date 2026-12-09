@@ -1266,7 +1266,7 @@ export function createCoccolith({ renderer = null } = {}) {
 }
 
 // 島[GF] (lat 0-36°N, lon 72-108°E) に岩を InstancedMesh で散布
-// 底面クランプなし・全軸ランダム回転。draw call = 形状数（3回）
+// 底面クランプなし・全軸ランダム回転。同じ形は 1 つにまとめて draw call = 形状数（2回）
 // 豆腐ハウス: 幅15m × 奥行12m × 高さ6m。原点 = 底面中心、+Z 面が正面（玄関ホール側）
 // 外扉は左側面（-X 面）の正面寄り（室内の図面では右の壁。図面を上から見ると、正面を上にしたとき右が -X になる）。室内は src/interiors/tofu.js
 function createTofuHouse() {
@@ -1315,15 +1315,22 @@ function createIslandGFRocks(noise3D) {
   const dummy = new THREE.Object3D()
   const group = new THREE.Group()
 
+  // 同じ形は 1 つの InstancedMesh にまとめ、色は 1 個ずつ setColorAt で塗る
+  const mat = new THREE.MeshLambertMaterial({ color: 0xffffff, flatShading: true })
+  const ico    = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 0),  mat, 80 + 50)
+  const dodeca = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(1, 0), mat, 70)
+  let icoPlaced = 0, dodecaPlaced = 0
+
+  // 散布の順番（乱数の使い方）は前と同じにして、岩の位置を変えない
   const configs = [
-    { geo: new THREE.IcosahedronGeometry(1, 0),  color: 0x7a7872, count:  80 },
-    { geo: new THREE.DodecahedronGeometry(1, 0), color: 0x8a8a8a, count:  70 },
-    { geo: new THREE.IcosahedronGeometry(1, 0),  color: 0x969490, count:  50 },
+    { shape: 'ico',    color: 0x7a7872, count: 80 },
+    { shape: 'dodeca', color: 0x8a8a8a, count: 70 },
+    { shape: 'ico',    color: 0x969490, count: 50 },
   ]
 
-  for (const { geo, color, count } of configs) {
-    const mat   = new THREE.MeshLambertMaterial({ color, flatShading: true })
-    const iMesh = new THREE.InstancedMesh(geo, mat, count)
+  for (const { shape, color, count } of configs) {
+    const iMesh = shape === 'ico' ? ico : dodeca
+    const c = new THREE.Color(color)
     let placed = 0, tries = 0
 
     while (placed < count && tries < count * 20) {
@@ -1350,11 +1357,18 @@ function createIslandGFRocks(noise3D) {
         ))
       dummy.scale.setScalar(s)
       dummy.updateMatrix()
-      iMesh.setMatrixAt(placed++, dummy.matrix)
+      const i = shape === 'ico' ? icoPlaced++ : dodecaPlaced++
+      iMesh.setMatrixAt(i, dummy.matrix)
+      iMesh.setColorAt(i, c)
+      placed++
     }
+  }
 
-    iMesh.count = placed
+  ico.count = icoPlaced
+  dodeca.count = dodecaPlaced
+  for (const iMesh of [ico, dodeca]) {
     iMesh.instanceMatrix.needsUpdate = true
+    iMesh.instanceColor.needsUpdate = true
     group.add(iMesh)
   }
 
