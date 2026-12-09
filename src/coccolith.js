@@ -1343,10 +1343,10 @@ function createIslandGFRocks(noise3D) {
       // 地形と同じノイズ式で陸地判定
       if (landNoise(noise3D, nx, ny, nz) < LAND_THRESHOLD || Math.abs(ny) < 5 / R_C) continue
 
-      // ノイズで分布を偏らせる（棄却サンプリング）。ノイズが 0.5 を超えたところにだけ置き、
-      // 高いほど置きやすくして、島の中に 6 か所ほどのかたまりを作る
-      // 周波数（15）を上げるとかたまりが細かく多くなり、しきい値（0.5）を上げるとかたまりが小さくなる
-      const cluster = Math.max(0, (noise3D(nx * 15, ny * 15, nz * 15) - 0.5) / 0.5)
+      // ノイズで分布を偏らせる（棄却サンプリング）。ノイズが 0.2 を超えたところにだけ置き、
+      // 高いほど置きやすくして、島の中に 6 か所ほどのまばらなかたまりを作る
+      // 周波数（15）を上げるとかたまりが細かく多くなり、しきい値（0.2）を上げるとかたまりが小さく密になる
+      const cluster = Math.max(0, (noise3D(nx * 15, ny * 15, nz * 15) - 0.2) / 0.8)
       if (rng() > cluster) continue
 
       const s = 1 + rng() * 2        // 1〜3m
