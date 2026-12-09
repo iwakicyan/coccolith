@@ -151,6 +151,10 @@ export const GOJUNOTO_AT = { lat: 10.0, lon: -45.0 }
 export const CAKESTAND_AT = { lat: -62.0, lon: -131.0 }
 // ツリーハウスの位置（Rifta がこのまわりを歩く。main.js の homes）
 export const TREEHOUSE_AT = { lat: 53.0, lon: -171.0 }
+// 多角形ドーム（ランドマーク #08）の場所・大きさ・色。中に入ったときの空のグラデーション（main.js）にも使う
+//   R: 半径 (m) / SINK: 沈める深さ (m)。中心は陸地の高さ（R_C + LAND_LIFT）から SINK 下
+//   TOP → BOTTOM: 頂上から地面の高さまでのグラデーション
+export const DOME = { lat: -45.0, lon: 150.0, R: 50, SINK: 15, TOP: 0x6657BA, BOTTOM: 0xBA6057 }
 
 // 緯度経度（度）→ 球面上の単位ベクトル
 export function dirOf(lat, lon) {
@@ -422,11 +426,12 @@ export function createCoccolith({ renderer = null } = {}) {
   // 直径100m の半球。少ない頂点（10×4）でもスムースシェーディングで丸く見せる
   // 15m 沈めて置く（半径50m分の球面の丸みで縁が約3.5m 浮く分も含めて埋める）
   // 色は頂点カラーで上 #6657BA → 下 #BA6057 のグラデーション（地上に見えている範囲で変化させる）
-  const DOME_R    = 50
-  const DOME_SINK = 15
+  // 内側の面はない（透明）。中に入ると、空がこのグラデーションになる（main.js）
+  const DOME_R    = DOME.R
+  const DOME_SINK = DOME.SINK
   const domeGeo = new THREE.SphereGeometry(DOME_R, 10, 4, 0, Math.PI * 2, 0, Math.PI / 2)
   {
-    const top = new THREE.Color(0x6657BA), bottom = new THREE.Color(0xBA6057), c = new THREE.Color()
+    const top = new THREE.Color(DOME.TOP), bottom = new THREE.Color(DOME.BOTTOM), c = new THREE.Color()
     const pos = domeGeo.attributes.position
     const col = new Float32Array(pos.count * 3)
     for (let i = 0; i < pos.count; i++) {
@@ -438,9 +443,7 @@ export function createCoccolith({ renderer = null } = {}) {
   const dome = new THREE.Mesh(domeGeo, new THREE.MeshLambertMaterial({ vertexColors: true }))
   dome.castShadow = false   // 地面に大きな影を落とさない
   dome.receiveShadow = true
-  // 内壁: 太陽光が届かず真っ暗になるので、ライティングなしで頂点カラーをそのまま出す
-  dome.add(new THREE.Mesh(domeGeo, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide })))
-  placeOnSurface(group, dome, -45.0, 150.0, R_C + LAND_LIFT - DOME_SINK)
+  placeOnSurface(group, dome, DOME.lat, DOME.lon, R_C + LAND_LIFT - DOME_SINK)
 
   // --- ランドマーク #09: 豆腐ハウス（ドーム中央, lat=-45.0, lon=150.0） -----
   // 白い天面＋薄紫の壁の直方体。正面（玄関ホール側）を北（緯度+方向）に向ける

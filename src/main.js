@@ -13,7 +13,7 @@ import { initVisitCounter } from './visitCounter.js'
 import { isFlowerCutOpen } from './flowerCut.js'
 import { isPixelSceneOpen, openPixelScene } from './pixelScene.js'
 import { TREEHOUSE_PIXEL_LAYERS, TREEHOUSE_PIXEL_TEXT } from './pixelArt/treehouse.js'
-import { createCoccolith, R_OCEAN, OCEAN_COLOR_A, OCEAN_COLOR_B, GOJUNOTO_AT, CAKESTAND_AT, TREEHOUSE_AT, ROUTES, dirOf } from './coccolith.js'
+import { createCoccolith, R_OCEAN, OCEAN_COLOR_A, OCEAN_COLOR_B, GOJUNOTO_AT, CAKESTAND_AT, TREEHOUSE_AT, ROUTES, DOME, dirOf } from './coccolith.js'
 import { createMigration } from './migration.js'
 import { createVeth } from './veth.js'
 import { createCloud1, createFlatCloud } from './cloud1.js'
@@ -1932,6 +1932,39 @@ const bigSpheres = [
   { ...createBigSphere({ scene, name: 'sphere2', lon: 0, turns: -4, phase: 0.5, color: '#ffeabd', speed: 0.8 }), sky: new THREE.Color(0x6b7be3) },
 ]
 
+// 多角形ドーム（coccolith.js の DOME）の中の空: ドームの内側と同じ、上 DOME.TOP → 下 DOME.BOTTOM のグラデーション
+//   カメラを中心にした大きな球の裏面に頂点の色で塗り、ほかのものより先に（奥行きを見ずに）描いて、空の代わりにする
+//   色はドームの中心から見た高さの角度で決める（ドームの面の高さ y = R・sin(仰角) を、ドームと同じ式で色にする）。地平線より下は BOTTOM
+//   ドームの内側の面は外してあるので、中からは外の景色が見え、その向こうがこの空になる
+//   マテリアルは外したドームの内側と同じ組み合わせ（MeshBasicMaterial・頂点の色・裏面）なので、シェーダーは増えない
+const domeUp = dirOf(DOME.lat, DOME.lon)
+const domeCenter = domeUp.clone().multiplyScalar(R_C + LAND_LIFT - DOME.SINK)
+const domeSky = (() => {
+  const geo = new THREE.SphereGeometry(1, 24, 16)
+  const pos = geo.attributes.position
+  const col = new Float32Array(pos.count * 3)
+  const top = new THREE.Color(DOME.TOP), bottom = new THREE.Color(DOME.BOTTOM), c = new THREE.Color()
+  for (let i = 0; i < pos.count; i++) {
+    const t = THREE.MathUtils.clamp((DOME.R - DOME.R * Math.max(0, pos.getY(i))) / (DOME.R - DOME.SINK), 0, 1)
+    c.copy(top).lerp(bottom, t).toArray(col, i * 3)
+  }
+  geo.setAttribute('color', new THREE.BufferAttribute(col, 3))
+  const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, depthTest: false, depthWrite: false }))
+  m.name = 'domeSky'
+  m.scale.setScalar(1000)
+  m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), domeUp)
+  m.renderOrder = -1000
+  m.frustumCulled = false
+  m.visible = true   // 起動時のまとめてのコンパイル（compileAsync は見えるものだけ）に入れる。最初のフレームで中にいなければ隠す
+  scene.add(m)
+  return m
+})()
+// 霧を消して空を変える場所（カメラが中にいるとき）。sky は空の色、skyMesh は空の代わりに描くメッシュ
+const skyZones = [
+  ...bigSpheres,
+  { contains: p => p.distanceTo(domeCenter) < DOME.R, sky: new THREE.Color(DOME.BOTTOM), skyMesh: domeSky },
+]
+
 // 地平線の向こう（星の裏）に隠れたものを描かない（horizonCull.js）。星はいちばん低い海底（356m）より少し小さい球とみなす
 // 地形メッシュは地面を測るレイキャストに使うので隠さない
 const horizonCull = createHorizonCull({ scene, radius: R_C - 4, exclude: new Set(terrainMeshes) })
@@ -2160,8 +2193,10 @@ function animate() {
   } else {
     _activeFogColor.copy(_fogColorMid).lerp(_fogColorPolar, Math.min(1, (polarT - _FOG_RAMP1) / (_FOG_RAMP2 - _FOG_RAMP1)))
   }
-  // カメラが大きな球（bigSphere.js）の中にいるときは霧をかけず、背景はその球の空の色（sky）にする
-  const inSphere = bigSpheres.find(bs => bs.contains(camera.position))
+  // カメラが大きな球（bigSphere.js）・ドームの中にいるときは霧をかけず、空をその場所の色（sky・skyMesh）にする
+  const inSphere = skyZones.find(z => z.contains(camera.position))
+  for (const z of skyZones) if (z.skyMesh) z.skyMesh.visible = z === inSphere
+  if (inSphere?.skyMesh) inSphere.skyMesh.position.copy(camera.position)
   const fogT = inSphere ? 0 : polarT
   scene.fog.near = THREE.MathUtils.lerp(99999, 250, fogT)
   scene.fog.far  = THREE.MathUtils.lerp(100000, 700, fogT)
