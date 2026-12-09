@@ -1317,15 +1317,15 @@ function createIslandGFRocks(noise3D) {
 
   // 同じ形は 1 つの InstancedMesh にまとめ、色は 1 個ずつ setColorAt で塗る
   const mat = new THREE.MeshLambertMaterial({ color: 0xffffff, flatShading: true })
-  const ico    = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 0),  mat, 80 + 50)
-  const dodeca = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(1, 0), mat, 70)
+  const ico    = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 0),  mat, 40 + 25)
+  const dodeca = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(1, 0), mat, 35)
   let icoPlaced = 0, dodecaPlaced = 0
 
   // 散布の順番（乱数の使い方）は前と同じにして、岩の位置を変えない
   const configs = [
-    { shape: 'ico',    color: 0x7a7872, count: 80 },
-    { shape: 'dodeca', color: 0x8a8a8a, count: 70 },
-    { shape: 'ico',    color: 0x969490, count: 50 },
+    { shape: 'ico',    color: 0x7a7872, count: 40 },
+    { shape: 'dodeca', color: 0x8a8a8a, count: 35 },
+    { shape: 'ico',    color: 0x969490, count: 25 },
   ]
 
   for (const { shape, color, count } of configs) {
@@ -1333,7 +1333,7 @@ function createIslandGFRocks(noise3D) {
     const c = new THREE.Color(color)
     let placed = 0, tries = 0
 
-    while (placed < count && tries < count * 20) {
+    while (placed < count && tries < count * 200) {
       tries++
       const lat = 3  + rng() * 22   // 3°〜25°N
       const lon = 90 + rng() * 6    // 90°〜96°E 均一
@@ -1343,9 +1343,10 @@ function createIslandGFRocks(noise3D) {
       // 地形と同じノイズ式で陸地判定
       if (landNoise(noise3D, nx, ny, nz) < LAND_THRESHOLD || Math.abs(ny) < 5 / R_C) continue
 
-      // 低周波ノイズで分布を偏らせる（棄却サンプリング）
-      // 周波数を上げるとクラスターが細かくなる
-      const cluster = Math.pow(noise3D(nx, ny, nz) * 0.5 + 0.5, 3)  // 0〜1、低値を強く抑制
+      // ノイズで分布を偏らせる（棄却サンプリング）。ノイズが 0.5 を超えたところにだけ置き、
+      // 高いほど置きやすくして、島の中に 6 か所ほどのかたまりを作る
+      // 周波数（15）を上げるとかたまりが細かく多くなり、しきい値（0.5）を上げるとかたまりが小さくなる
+      const cluster = Math.max(0, (noise3D(nx * 15, ny * 15, nz * 15) - 0.5) / 0.5)
       if (rng() > cluster) continue
 
       const s = 1 + rng() * 2        // 1〜3m
