@@ -6,7 +6,7 @@ import * as THREE from 'three'
 //    進む量は指の縦の動き × 1px あたりの距離。1px あたりの距離は、画面の下のほうでは指の下の地面がそのままついてくる量
 //    （足元の近くの地面の見え方から測る）で、上へ行くほど鈍くなり、上端（JUMP ボタンの下）では TOP_K 倍
 //  離したときの指の速さで少しすべって止まる
-//  なでる向きが斜め（右下・左下）だと、その向きへ曲がる（最大 MAX_TURN。押したところからの向きで決まり、まっすぐ下へ戻せば向きも戻る）
+//  なでる向きが斜めだと、地面を引き寄せた向きと逆へ曲がる（左下へ引くと右へ、右下へ引くと左へ。最大 MAX_TURN。押したところからの向きで決まり、まっすぐ下へ戻せば向きも戻る）
 //  上から下へなでて、画面のかなり下（HOLD_Y より下）で指を離さずにいると、そのまま歩く速さで直進し続ける（HOLD_RAMP 秒かけて速くなる）
 //
 //  createSwipeWalk({ canvas, camera, enabled, getFrame, getTopY, onTap, maxGlide, holdSpeed })
@@ -108,10 +108,10 @@ export function createSwipeWalk({ canvas, camera, enabled, getFrame, getTopY, on
       while (samples.length > 2 && t - samples[0].t > VEL_WINDOW) samples.shift()
     }
     lastX = e.clientX; lastY = e.clientY
-    // 斜めになでたら曲がる。右下へなでると右へ（画面の右は pDir まわりの負の向き）
+    // 斜めになでたら曲がる。地面をつかんで引き寄せる感じなので、左下へ引くと右へ・右下へ引くと左へ（画面の右は pDir まわりの負の向き）
     const dx = e.clientX - x0, dy = e.clientY - y0
     if (dy > TURN_MIN_DY) {
-      const target = -MAX_TURN * THREE.MathUtils.clamp(Math.atan2(dx, dy) / TURN_FULL, -1, 1)
+      const target = MAX_TURN * THREE.MathUtils.clamp(Math.atan2(dx, dy) / TURN_FULL, -1, 1)
       turnPending += target - turnApplied
       turnApplied = target
     }
