@@ -353,8 +353,15 @@ const SEASIDE_CHORDS = [
   [62, 65, 67, 71],
   [60, 64, 67, 70],
 ]
-// ウクレレのかき鳴らし（8 分音符ごと。0: 休み / 1: 下ろす / -1: 上げる（小さく・上の 3 弦だけ））
-const SEASIDE_STRUM = [1, 0, 1, -1, 0, -1, 1, -1]
+// ウクレレのかき鳴らし（小節ごとに 8 分音符ずつ。0: 休み / 1: 下ろす / -1: 上げる（小さく・上の 3 弦だけ））
+//   単調にならないよう、まばらにして小節ごとに形を変える
+const SEASIDE_STRUM = [
+  [1, 0, 0, -1, 0, 0, 1, 0],
+  [1, 0, 0, 0, 1, 0, 0, -1],
+  [1, 0, 0, -1, 0, 0, 1, 0],
+  [1, 0, 0, 0, 0, -1, 0, 0],
+]
+const SEASIDE_UP_SKIP = 0.3   // 上げるかき鳴らしをこの割合だけ抜く（毎回同じに聞こえないように）
 // ボンゴ（8 分音符ごと。0: 休み / 1: 低いほう / 2: 高いほう）と、それぞれの高さ (Hz)
 const SEASIDE_BONGO = [1, 0, 0, 2, 1, 0, 2, 0]
 const SEASIDE_BONGO_HZ = [0, 290, 420]
@@ -472,8 +479,8 @@ const MUSIC_TRACKS = {
         const eighth = m.step % 8, uke = SEASIDE_CHORDS[Math.floor(m.step / 8) % SEASIDE_CHORDS.length]
         const at = m.next - now
         // ウクレレ: 下ろすときは低い弦から、上げるときは高い弦から少しずつずらして鳴らす
-        const s = SEASIDE_STRUM[eighth]
-        if (s) {
+        const s = SEASIDE_STRUM[Math.floor(m.step / 8) % SEASIDE_STRUM.length][eighth]
+        if (s > 0 || (s < 0 && Math.random() > SEASIDE_UP_SKIP)) {
           const strings = s > 0 ? uke : uke.slice(1).reverse()
           strings.forEach((n, i) => pluck(at + i * 0.018, hz(n), s > 0 ? 0.022 : 0.013, m.soft))
         }
