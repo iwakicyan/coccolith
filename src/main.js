@@ -1631,15 +1631,15 @@ const spriteWalkers = spriteArts
     followSpeed: SPEED * 1.15,   // ついてくるときは sabちゃんより少し速く走れる
   }))
 // 絵に bgm（曲の名前）と bgmRadius があるキャラ（Abi・Rifta）の近く（その距離の内側）にいるあいだ、その曲を流す（sfx.js の setMusic。室内・俯瞰中は止める）
-//   キャラから BGM_FULL (m) 以内はいちばん大きく、そこから bgmRadius に向かってだんだん小さくなり、bgmRadius で聞こえなくなる
+//   キャラから BGM_FULL (m)（絵に bgmFull があればその距離）以内はいちばん大きく、そこから bgmRadius に向かってだんだん小さくなり、bgmRadius で聞こえなくなる
 const BGM_FULL = 15
-const bgmWalkers = spriteWalkers.map((w, i) => [w, spriteArts[i].bgm, spriteArts[i].bgmRadius]).filter(([, name, r]) => name && r)
+const bgmWalkers = spriteWalkers.map((w, i) => [w, spriteArts[i].bgm, spriteArts[i].bgmRadius, spriteArts[i].bgmFull ?? BGM_FULL]).filter(([, name, r]) => name && r)
 const bgmNames = [...new Set(bgmWalkers.map(([, name]) => name))]
 function bgmLevel(name) {
   let level = 0
-  for (const [w, n, r] of bgmWalkers) {
+  for (const [w, n, r, full] of bgmWalkers) {
     if (n !== name) continue
-    const k = THREE.MathUtils.clamp((r - w.distTo(pDir)) / (r - BGM_FULL), 0, 1)
+    const k = THREE.MathUtils.clamp((r - w.distTo(pDir)) / (r - full), 0, 1)
     level = Math.max(level, k * k * (3 - 2 * k))   // なめらかに
   }
   return level

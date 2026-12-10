@@ -484,7 +484,8 @@ export default {
   topEnds: [35, 30],   // 頭側・脚側から見ているときは、見下ろす角度 35° で天面の絵に（戻るのは 30°。横・斜めからは 60°・55° のまま）
   notes: noteBlue,   // 頭のあたりから青い ♪ をふわふわ飛ばす（floatNotes.js）
   bgm: 'seaside',   // 近くで流す曲（sfx.js の MUSIC_TRACKS。のんびりした南の海のウクレレ）
-  bgmRadius: 40,   // sabちゃんがこの距離 (m) 以内にいるあいだ流す（15m 以内でいちばん大きい。main.js の BGM_FULL）
+  bgmRadius: 50,   // sabちゃんがこの距離 (m) 以内にいるあいだ流す
+  bgmFull: 20,     // この距離 (m) 以内でいちばん大きい（main.js）
   notesScale: 1 / 3,   // ♪ は scale の 3 倍を戻して、ほかのキャラの ♪ と同じ大きさにする
   cx: 19,
   drawnSide: 'right',
