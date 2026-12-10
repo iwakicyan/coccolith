@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { rand, pointPixelScale } from './util.js'
 import { createNoise2D } from 'simplex-noise'
 
 // ============================================================
@@ -25,7 +26,6 @@ const SIZE      = [0.11, 0.28]  // 粒の大きさ (m)
 const WOBBLE    = 1.2           // ゆらゆら揺れる幅 (m)
 const COLORS    = [0xe2f9ff, 0xffecfa, 0xfff9dc, 0xede7ff, 0xffffff, 0xd6f4ff]   // 粒の色（順番に使う）
 
-const rand = ([a, b]) => a + Math.random() * (b - a)
 
 // 種から決まる乱数（ノイズの形を毎回同じにする）
 function mulberry32(seed) {
@@ -145,12 +145,10 @@ export function createSparkleFountain({ scene, dir, ground, edgeSeed = EDGE_SEED
   points.position.copy(dir).normalize().multiplyScalar(ground)
   scene.add(points)
 
-  const _size = new THREE.Vector2()
   // timeSec: 秒 / camera・renderer: 粒の大きさを画面に合わせる
   function update(timeSec, camera, renderer) {
     uniforms.uTime.value = timeSec
-    renderer.getDrawingBufferSize(_size)
-    uniforms.uPixel.value = _size.y / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2))
+    uniforms.uPixel.value = pointPixelScale(camera, renderer)
   }
   return { points, update }
 }

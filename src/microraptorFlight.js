@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { smooth } from './util.js'
 import { createMicroraptor, createMicroraptorFlight, MICRORAPTOR_FLIGHT } from '../my-3d-parts/parts/microraptor.js'
 
 // ============================================================
@@ -33,7 +34,6 @@ const progress = (t, T, a) => {
   if (t > T - a) { const u = T - t; return 1 - v * u * u / (2 * a) }
   return v * (t - a / 2)
 }
-const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t) }
 
 export function createMicroraptorTour({ plank, height = MICRORAPTOR_TOUR.HEIGHT }) {
   const C = MICRORAPTOR_TOUR

@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { rand } from './util.js'
 
 // ============================================================
 //  ふわふわ飛ぶ音符 — ドット絵のキャラの頭のあたりから ♪ を 1 つずつ出し、左右にゆらゆらしながら NOTE_HEIGHT までゆっくり昇らせて消す
@@ -15,7 +16,6 @@ const NOTE_SWAY_HZ = 0.6         // 揺れる速さ（1 秒に何回）
 const NOTE_FADE_IN = 0.3         // ふわっと出てくる長さ (s)
 const NOTE_FADE_OUT = 1.2        // 消えていく長さ (s。最後のこの秒数で薄くなる)
 const NOTE_POOL   = 1
-const rand = ([a, b]) => a + Math.random() * (b - a)
 
 const textures = new Map()
 function textureOf(frame) {

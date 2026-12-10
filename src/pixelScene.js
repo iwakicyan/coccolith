@@ -15,6 +15,7 @@
 // ============================================================
 
 import { isDocViewerOpen } from './docViewer.js'
+import { rand } from './util.js'
 
 let pageEl = null
 export const isPixelSceneOpen = () => !!pageEl
@@ -168,7 +169,6 @@ export function openPixelScene(layers, { text = '' } = {}) {
 
   // 瞬き: 目を閉じた目元を一瞬だけ重ね、元の絵に戻す
   let blinkTimer = null
-  const rand = ([a, b]) => a + Math.random() * (b - a)
   const blink = () => {
     paint(blinkDots)
     blinkTimer = setTimeout(() => {

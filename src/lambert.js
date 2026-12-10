@@ -39,6 +39,31 @@ function fromStandard(s) {
 }
 
 // ============================================================
+//  「頂点の色で光らせる」パッチ（emissive に頂点の色を掛ける onBeforeCompile）を 1 つのシェーダーにまとめる
+//  three.js はパッチの関数を文字列にしたものでシェーダーを見分けるので、部品ごとに書き方（空白・セミコロン・引数の名前・引用符）が
+//  少し違うだけで、中身が同じでも別のシェーダーとしてコンパイルしてしまう（自販機と板・杖、鳥とカニなど）
+//  中身がちょうどこのパッチのものだけ、見分けるための文字列（customProgramCacheKey）をそろえる。ほかのパッチ・自前の文字列を持つものは触らない
+// ============================================================
+
+const EMISSIVE_VCOLOR = "X.fragmentShader=X.fragmentShader.replace('vec3totalEmissiveRadiance=emissive','vec3totalEmissiveRadiance=emissive*vColor')"
+const emissiveVColorKey = () => 'emissiveVColor'
+
+function isEmissiveVColor(fn) {
+  const m = fn.toString().replace(/[\s;]/g, '').replace(/"/g, "'").match(/^\(?([\w$]+)\)?=>\{(.*)\}$/)
+  return !!m && m[2].split(m[1] + '.').join('X.') === EMISSIVE_VCOLOR
+}
+
+export function shareEmissiveVColor(root) {
+  root.traverse(o => {
+    for (const m of [o.material].flat()) {
+      if (m && m.customProgramCacheKey === THREE.Material.prototype.customProgramCacheKey && isEmissiveVColor(m.onBeforeCompile)) {
+        m.customProgramCacheKey = emissiveVColorKey
+      }
+    }
+  })
+}
+
+// ============================================================
 //  太陽の光を受けないようにする（夜の側に置いたもの用）
 //  夜の側では、惑星の反対側の太陽が下から当たって、地面を向いた面が明るくなる
 //  面の向き（法線）をぜんぶ惑星の外向き（root の位置の向き）にそろえると、太陽は面の裏から当たることになって光らない

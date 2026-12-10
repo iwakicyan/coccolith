@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { smooth } from './util.js'
 import { createBirdInstances, birdFlapAngle } from '../my-3d-parts/parts/bird.js'
 
 // ============================================================
@@ -39,7 +40,6 @@ const progress = (t, T, a) => {
   if (t > T - a) { const u = T - t; return 1 - v * u * u / (2 * a) }
   return v * (t - a / 2)
 }
-const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t) }
 
 export function createBirdFlight({ eda, perch = 0, flip = false, perchS = () => 30, flyS = BIRD_FLIGHT.FLY_S, phase = 0, flapPhase = 0 }) {
   const B = BIRD_FLIGHT

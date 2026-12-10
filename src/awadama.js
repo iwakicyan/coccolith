@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { rand } from './util.js'
 import { createAwadama, AWADAMA_KINDS } from '../my-3d-parts/parts/awadama.js'
 
 // ============================================================
@@ -25,7 +26,6 @@ const RARE       = { coin: 0.05, kori: 0.05 }   // コインで呼んだとき�
 // 陰影なし（shade: false）のときに色に掛ける色。昼の色（そのまま）と夜の色（環境光 0x334455 を掛けた色）の真ん中で、昼も夜も同じにする
 const TINT = new THREE.Color(0x334455).lerp(new THREE.Color(1, 1, 1), 0.5)
 
-const rand = ([a, b]) => a + Math.random() * (b - a)
 const easeOutBack = s => { const c = OVERSHOOT; return 1 + (c + 1) * (s - 1) ** 3 + c * (s - 1) ** 2 }
 const _axis = new THREE.Vector3()
 const _side = new THREE.Vector3()

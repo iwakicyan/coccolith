@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { rand, pointPixelScale } from './util.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 
 // ============================================================
@@ -40,7 +41,6 @@ const LEAF_COLORS = [0x8aff9d, 0xb3ff7e, 0x76f4ba, 0xcbff90]   // すだれの�
 const WOOD_COLOR  = 0x5e4838      // 幹と枝の色
 const BRANCH_R    = [0.07, 0.025] // 枝の太さ（付け根・先）(m)
 
-const rand = ([a, b]) => a + Math.random() * (b - a)
 const f2 = v => v.toFixed(3)
 
 const vertexShader = /* glsl */ `
@@ -214,14 +214,13 @@ export function createYanagi({ scene, dir, ground, windAxis }) {
   group.updateMatrixWorld(true)
   const toLocal = group.matrixWorld.clone().invert()
 
-  const _size = new THREE.Vector2(), _feet = new THREE.Vector3(), _top = new THREE.Vector3()
+  const _feet = new THREE.Vector3(), _top = new THREE.Vector3()
   let moving = false   // 押しのけたすだれがまだ動いているか
   // timeSec: 秒 / dt: 前のフレームからの秒 / camera・renderer: 粒の大きさを画面に合わせる
   // sabFeet・sabTop: sabちゃんの足先と頭のてっぺんの位置（ワールド）
   function update(timeSec, dt, camera, renderer, sabFeet, sabTop) {
     uniforms.uTime.value = timeSec
-    renderer.getDrawingBufferSize(_size)
-    uniforms.uPixel.value = _size.y / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2))
+    uniforms.uPixel.value = pointPixelScale(camera, renderer)
 
     _feet.copy(sabFeet).applyMatrix4(toLocal)
     _top.copy(sabTop).applyMatrix4(toLocal)

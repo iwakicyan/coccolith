@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { rand } from './util.js'
 import { createBlobShadows, polygonShadow } from './blobShadow.js'
 import { createFloatNotes } from './floatNotes.js'
 
@@ -251,7 +252,6 @@ const PROBE_STEP  = 0.5
 const BOB_HZ      = 0.8   // 浮き沈みの速さ（1 秒に何回）
 const NEAR_DIST   = [4, 10]   // near の絵をスポーン地点から離す距離 (m)
 const NEAR_SPREAD = THREE.MathUtils.degToRad(60)   // near の絵をスポーンの正面から左右にこの角度までの範囲に出す
-const rand = ([a, b]) => a + Math.random() * (b - a)
 
 const _right = new THREE.Vector3()
 const _axis  = new THREE.Vector3()

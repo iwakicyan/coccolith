@@ -32,8 +32,9 @@ export function createHorizonCull({ scene, radius, exclude = new Set() }) {
     const d = _cam.length()
     // カメラが星の中にいたら何も隠さない
     if (d <= radius) { for (const o of [...hidden]) hide(o, false); return }
-    const coneAng = Math.asin(radius / d)              // 星が見える円錐の半分の角度
+    // 星が見える円錐の半分の角度 C の sin・cos。毎フレーム数百個を見るので、角度（acos・asin）は出さずに sin・cos のまま比べる
     const tangent = Math.sqrt(d * d - radius * radius) // カメラから星の縁（地平線）までの距離
+    const sinC = radius / d, cosC = tangent / d
     _toO.copy(_cam).negate().divideScalar(d)
 
     scene.traverse(o => {
@@ -44,9 +45,13 @@ export function createHorizonCull({ scene, radius, exclude = new Set() }) {
       _v.subVectors(_sphere.center, _cam)
       const dist = _v.length()
       // 球がまるごと「星が見える円錐の中」で「地平線より遠い」なら、星の表面より奥にあって見えない
-      const behind = _sphere.radius < dist
-        && dist - _sphere.radius > tangent
-        && _v.angleTo(_toO) + Math.asin(_sphere.radius / dist) < coneAng
+      //   円錐の中: 中心の向きの角度 a ＋ 球の見かけの半径 asin(q) < C（q = 半径 / 距離）
+      //   → q < sin C のとき、cos a > cos(C − asin q) = cos C·√(1−q²) ＋ sin C·q と同じ
+      let behind = false
+      if (_sphere.radius < dist && dist - _sphere.radius > tangent) {
+        const q = _sphere.radius / dist
+        behind = q < sinC && _v.dot(_toO) / dist > cosC * Math.sqrt(1 - q * q) + sinC * q
+      }
       hide(o, behind)
     })
     // シーンから外れたものは元のレイヤーに戻して忘れる

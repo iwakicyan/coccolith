@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { rand } from './util.js'
 import { createBluedogInstances, BLUEDOG_HEIGHT } from '../my-3d-parts/parts/bluedog.js'
 import { createBlobShadows } from './blobShadow.js'
 
@@ -27,7 +28,6 @@ const SHADOW_PTS   = [[0, 0.803], [0.5, 0.437], [0.355, 0], [0.5, -0.443], [0, -
 const SHADOW_W     = 2.0        // 影の幅（モデル単位。BLUEDOG_HEIGHT が全体の高さ）
 const SHADOW_Z     = -0.05      // 影の中心を前後にずらす量（モデル単位）
 
-const rand = ([a, b]) => a + Math.random() * (b - a)
 const _right = new THREE.Vector3()
 const _axis  = new THREE.Vector3()
 const _next  = new THREE.Vector3()

@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { dirOf } from './util.js'
 import { R_C, LAND_LIFT } from './constants.js'
 import Alea from 'alea'
 import { bakeBits } from './bake.js'
@@ -113,10 +114,6 @@ function terrainRadiusFn(geo, segs) {
   }
 }
 
-const dirOf = (lat, lon) => {
-  const phi = (90 - lat) * Math.PI / 180, theta = (lon + 180) * Math.PI / 180
-  return new THREE.Vector3(Math.sin(phi) * Math.cos(theta), Math.cos(phi), Math.sin(phi) * Math.sin(theta))
-}
 
 export function createPixelGround({ terrainGeo, segs, contains, center, tiles, name,
                                    tile: TILE = TILE_DEFAULT, sub: SUB = SUB_DEFAULT, lift: LIFT = LIFT_DEFAULT,

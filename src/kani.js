@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { rand } from './util.js'
 import { createKaniSwarm, createKaniPoser } from '../my-3d-parts/parts/kani.js'
 import { createBlobShadows } from './blobShadow.js'
 
@@ -22,7 +23,6 @@ const FACE        = 3           // sabちゃんや昼側のほうへ向きを変
 // 影の板の形：前（+z）がはさみ側。高さ 1 のときの点（x, z）
 const SHADOW_PTS = [[0, 0.4], [0.45, 0.3], [0.7, 0], [0.45, -0.3], [0, -0.38], [-0.45, -0.3], [-0.7, 0], [-0.45, 0.3]]
 
-const rand = ([a, b]) => a + Math.random() * (b - a)
 const _right = new THREE.Vector3(), _axis = new THREE.Vector3(), _next = new THREE.Vector3(), _t = new THREE.Vector3()
 const PLUS_X = new THREE.Vector3(1, 0, 0)
 

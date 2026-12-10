@@ -24,13 +24,13 @@ import { createGondeerRide, gondeerLatPath } from './gondeer.js'
 import { createKummo } from '../my-3d-parts/parts/kummo.jsx'
 import { createGummo } from '../my-3d-parts/parts/gummo.jsx'
 import { createSabchan } from '../my-3d-parts/parts/sabchan.jsx'
-import { setDoorGlow } from './doorGlow.js'
+import { setDoorGlow, addGroundGlow } from './doorGlow.js'
 import { updateLedBoards } from './ledBoard.js'
 import { updateWallSprites } from './wallSprite.js'
 import { createCoinIntro } from './coinIntro.js'
 import { createCoinDrop, INSERT_TIME as COIN_INSERT_TIME } from './coinDrop.js'
 import { whenNightEnvReady } from './nightEnv.js'
-import { toLambert, ignoreSun } from './lambert.js'
+import { toLambert, ignoreSun, shareEmissiveVColor } from './lambert.js'
 import { createLightHeads } from './lightHeads.js'
 import { createPixelSpriteWalkers, createPixelSpriteFlyers, WATCH_DIST as SPRITE_WATCH_DIST } from './pixelSprite.js'
 import { createBluedogWalkers } from './bluedog.js'
@@ -57,7 +57,6 @@ import { KAN } from '../my-3d-parts/parts/kan.js'
 import { rasenFloor, RASEN } from '../my-3d-parts/landmark/rasen.js'
 import { PLANK_POST_INSET } from './rasenPair.js'
 import { addBoardNotes, openBoardNotes, isBoardNotesOpen, noteCoinTarget } from './boardNotes.js'
-import { addGroundGlow } from './doorGlow.js'
 import { createWanderRocks } from './wanderRocks.js'
 
 // ============================================================
@@ -129,6 +128,9 @@ for (const m of terrainMeshes) {
   m.raycast = acceleratedRaycast
 }
 oceanMesh.receiveShadow = true
+// 海面にも同じ索引をつける（水中かどうか・波紋・泡玉・コインの投げ込みで海面の高さを測るレイ。毎フレーム測るので総当たりだと重い）
+oceanMesh.geometry.boundsTree = new MeshBVH(oceanMesh.geometry)
+oceanMesh.raycast = acceleratedRaycast
 const oceanWaves = addOceanWaves(oceanMesh.material)   // 海面にゆっくり流れるさざなみの帯（oceanWaves.js）
 scene.add(coccolith)
 const baseTerrainMeshes = terrainMeshes.slice()   // 乗りもの（あとで terrainMeshes に足す）を含まない地形だけ（ゆっくり進む岩が乗りものに乗らないように）
@@ -274,35 +276,37 @@ function toggleSabLight() {
 }
 
 const _pointer = new THREE.Vector2()
+// 画面のその位置（ポインターイベント e）からカメラの奥へ向かうレイを ray に入れる
+function rayFromPointer(e, ray) {
+  _pointer.set((e.clientX / window.innerWidth) * 2 - 1, -(e.clientY / window.innerHeight) * 2 + 1)
+  ray.setFromCamera(_pointer, camera)
+  return ray
+}
 const _iconRay = new THREE.Raycaster()
 function hitLightIcon(e) {
   if (!_sabHeadGroup || sabHidden) return false   // 主観中は sabちゃんが見えないので押せない
-  _pointer.set((e.clientX / window.innerWidth) * 2 - 1, -(e.clientY / window.innerHeight) * 2 + 1)
-  _iconRay.setFromCamera(_pointer, camera)
+  rayFromPointer(e, _iconRay)
   return _iconRay.intersectObject(_sabHeadGroup, true).some(h => h.object !== sabBeam)
 }
 // 光っているドアのタップ → 出入り、sabちゃんの頭のタップ → ライト
 function hitDoor(e) {
   const door = activeDoorMesh()
   if (!door) return false
-  _pointer.set((e.clientX / window.innerWidth) * 2 - 1, -(e.clientY / window.innerHeight) * 2 + 1)
-  _iconRay.setFromCamera(_pointer, camera)
+  rayFromPointer(e, _iconRay)
   return _iconRay.intersectObject(door, true).length > 0
 }
 // 光っている「光るだけのもの」のタップ（onTap を持つもの。イーゼルのキャンバス → 花の切り抜き、ツリーハウスの扉 → ドット絵のページ）
 function hitGlowSpot(e) {
   const g = nearGlowSpot()
   if (!g?.onTap) return null
-  _pointer.set((e.clientX / window.innerWidth) * 2 - 1, -(e.clientY / window.innerHeight) * 2 + 1)
-  _iconRay.setFromCamera(_pointer, camera)
+  rayFromPointer(e, _iconRay)
   return _iconRay.intersectObject(g.hitMesh ?? g.mesh, false).length > 0 ? g : null   // hitMesh: 光るものと別にタップの当たりがあればそれ
 }
 // 光っているコイン箱・自販機の本体のタップ → 1 枚入れる（Enter と同じ。コインを持っていなければ何もしない）
 function hitCoinSpot(e) {
   const g = nearGlowSpot()
   if (!(g?.coinbox || g?.jihanki)) return null
-  _pointer.set((e.clientX / window.innerWidth) * 2 - 1, -(e.clientY / window.innerHeight) * 2 + 1)
-  _iconRay.setFromCamera(_pointer, camera)
+  rayFromPointer(e, _iconRay)
   return _iconRay.intersectObject(g.owner, true).length > 0 ? g : null
 }
 function dropCoinAt(g) {
@@ -443,16 +447,18 @@ raycaster.firstHitOnly = true   // 索引つきのメッシュは、いちばん
 const _groundOrigin = new THREE.Vector3()
 const _groundRayDir = new THREE.Vector3()
 const _groundHits   = []
-function getGroundHeight(dir) {
+function getGroundHeight(dir, meshes = terrainMeshes) {
   _groundOrigin.copy(dir).multiplyScalar((R_C + LAND_LIFT) * 1.5)
   raycaster.set(_groundOrigin, _groundRayDir.copy(dir).negate())
   _groundHits.length = 0
-  raycaster.intersectObjects(terrainMeshes, false, _groundHits)
+  raycaster.intersectObjects(meshes, false, _groundHits)
   if (_groundHits.length === 0) { _groundHitObj = null; return R_C + 1 }
   _groundHitObj = _groundHits[0].object
   return _groundHits[0].point.length() + 1
 }
-let _groundHitObj = null   // getGroundHeight がいちばん最後に当たったメッシュ（gondola・gondeer に乗っているかを見る用）
+let _groundHitObj = null   // getGroundHeight がいちばん最後に当たったメッシュ（gondola・gondeer に乗っているかを見る用。測った直後にだけ読む）
+// 地面そのものの高さ（星の中心から m。getGroundHeight は地面 +1m を返す）。meshes を渡せばそのメッシュだけで測る
+const groundAt = (dir, meshes) => getGroundHeight(dir, meshes) - 1
 
 // 段差（橋のステップなど）で地面の高さが急に変わったときは、その差を少しずつ埋めて滑らかに乗り上げる。
 // 移動距離に対して STEP_SLOPE 倍より大きく高さが跳ねたら段差とみなし、跳ねた分を groundOffset に入れて STEP_TAU 秒で 0 へ戻す。
@@ -492,10 +498,9 @@ function getSmoothGroundHeight(dir, dt) {
 //   gondeer: GONDEER_SPEED (m/s) で道に沿って動く（gondeer.js）。体の高さの 70% を地面に埋める
 //     1 体目は緯度 58° の円を東へ周遊、2・3 体目は dots の敷かれた Route1・Route2 を往復する（端で 2 分かけて 180° 振り返る）
 const SPEED     = 20      // sabちゃんの移動速度 (m/s)
-const rideGround = dir => getGroundHeight(dir) - 1
-const gondola = createGondolaRide({ scene, radius: R_C + LAND_LIFT, getGround: rideGround, waterLevel: R_OCEAN + TIDE_SHIFT })
+const gondola = createGondolaRide({ scene, radius: R_C + LAND_LIFT, getGround: groundAt, waterLevel: R_OCEAN + TIDE_SHIFT })
 const GONDEER_SPEED = 8   // gondeer の速さ (m/s)。sabちゃんの速さ（SPEED）とは別
-const gondeerOpts = { scene, radius: R_C + LAND_LIFT, getGround: rideGround, waterLevel: R_OCEAN + TIDE_SHIFT, speed: GONDEER_SPEED }
+const gondeerOpts = { scene, radius: R_C + LAND_LIFT, getGround: groundAt, waterLevel: R_OCEAN + TIDE_SHIFT, speed: GONDEER_SPEED }
 const routeOf = name => ROUTES.find(r => r.name === name).waypoints
 const gondeers = [
   createGondeerRide({ ...gondeerOpts, path: gondeerLatPath(58), loop: true, bakeKey: 'gondeerLat58' }),
@@ -624,7 +629,7 @@ const _rideUp = new THREE.Vector3()
 const rideCarrier = {
   on: null,
   near: dir => rides.some(r => dir.angleTo(_rideUp.copy(r.root.position).normalize()) * R_C < r.reach),
-  measure(dir) { const g = getGroundHeight(dir) - 1; this.on = rideOfMesh.get(_groundHitObj)?.delta ?? null; return g },
+  measure(dir) { const g = groundAt(dir); this.on = rideOfMesh.get(_groundHitObj)?.delta ?? null; return g },
 }
 
 // 板（my-3d-parts/parts/ita.js）: lat 53.7・lon -150 のまわり 30m 四方に 5 枚と、ほかの 3 か所に 1 枚ずつ、横幅 ITA_W (m) の板を地面に刺す
@@ -661,7 +666,7 @@ const rideCarrier = {
     ita.name = `板 ${i + 1}`
     ita.quaternion.setFromRotationMatrix(_m.makeBasis(side, dir, fwd))
     ita.quaternion.multiply(_q.setFromAxisAngle(new THREE.Vector3(1, 0, 0), tilt * Math.PI / 180))
-    ita.position.copy(dir).multiplyScalar(getGroundHeight(dir) - 1 - ITA_SINK)
+    ita.position.copy(dir).multiplyScalar(groundAt(dir) - ITA_SINK)
     ita.traverse(o => { if (o.isMesh) { o.castShadow = !o.userData.outline && ita.position.x > 0; o.receiveShadow = false } })
     scene.add(ita)
     colliders.push(ita)
@@ -1033,7 +1038,7 @@ let viewCut = null           // { toOverview, t, z0 }
 const swipeWalk = createSwipeWalk({
   canvas, camera,
   enabled: () => !interior && !overviewMode && !outdoorView.fp && !transitioning && !viewCut,
-  getFrame: () => ({ fwd: pFwd, groundR: getGroundHeight(pDir) - 1 }),
+  getFrame: () => ({ fwd: pFwd, groundR: groundAt(pDir) }),
   getTopY: () => document.getElementById('jump-btn').getBoundingClientRect().bottom,
   onTap: e => handleTap(e),
   maxGlide: () => SPEED * moveSpeed.k * 1.5,
@@ -1157,13 +1162,13 @@ const collectCoin = () => { setCoinCount(coinCount + 1); sfx.coinToSlot() }   //
 // URL で立ち位置の指定があればそこから始める（撮影モードではランダムな地点）
 scene.updateMatrixWorld(true)   // 地表レイキャスト用に初回描画前のワールド行列を確定
 // 地面が満潮の海面より低ければ海中。撮影モードではそういう地点を避ける
-const isUnderwater = dir => getGroundHeight(dir) - 1 < R_OCEAN + TIDE_SHIFT
+const isUnderwater = dir => groundAt(dir) < R_OCEAN + TIDE_SHIFT
 {
   const p = applyStartPose(pDir, pFwd, PITCH_MIN, PITCH_MAX, PITCH_LEVEL, isUnderwater)
   if (p !== null) pitch = p
   if (startWithLight(pDir)) toggleSabLight()
 }
-const coinIntro = createCoinIntro({ scene, renderer, getGround: dir => getGroundHeight(dir) - 1, onCollect: collectCoin })
+const coinIntro = createCoinIntro({ scene, renderer, getGround: groundAt, onCollect: collectCoin })
 coinIntro.start(pDir, pFwd)
 // スポーン地点（北極）の正面、経度 -180° の線上に lat 86〜64 で 7 枚を等間隔に並べる
 {
@@ -1595,7 +1600,7 @@ function updateInterior(dt, now, joyYaw, joyPitch, gyroD) {
 // ウロウロするライトの頭（光らない。lightHeads.js）。sabちゃんの 0.1 倍の速さで陸を歩き回る
 const lightHeads = createLightHeads({
   scene, speed: SPEED * 0.1, radius: R_C,
-  getGround: dir => getGroundHeight(dir) - 1,
+  getGround: groundAt,
   waterLevel: R_OCEAN + TIDE_SHIFT,
 })
 
@@ -1619,7 +1624,7 @@ const spriteArts = Object.values(import.meta.glob('./pixelArt/sprites/*.js', { e
 const spriteWalkers = spriteArts
   .map(art => createPixelSpriteWalkers({
     scene, art, count: art.count, dot: SPRITE_DOT * (art.scale ?? 1), speed: SPEED * 0.05, radius: R_C,
-    getGround: dir => getGroundHeight(dir) - 1,
+    getGround: groundAt,
     waterLevel: R_OCEAN + TIDE_SHIFT, spawn: { dir: pDir, fwd: pFwd }, migrations, homes, carrier: rideCarrier,
     getSeaLevel: dir => R_OCEAN + dir.dot(oceanMesh.position),   // 海面球は潮で oceanMesh.position だけずれている
     followSpeed: SPEED * 1.15,   // ついてくるときは sabちゃんより少し速く走れる
@@ -1629,18 +1634,25 @@ const spriteWalkers = spriteArts
 const BGM_FULL = 15
 const bgmWalkers = spriteWalkers.map((w, i) => [w, spriteArts[i].bgm, spriteArts[i].bgmRadius]).filter(([, name, r]) => name && r)
 const bgmNames = [...new Set(bgmWalkers.map(([, name]) => name))]
-const bgmLevel = name => Math.max(0, ...bgmWalkers.filter(b => b[1] === name).map(([w, , r]) => {
-  const k = THREE.MathUtils.clamp((r - w.distTo(pDir)) / (r - BGM_FULL), 0, 1)
-  return k * k * (3 - 2 * k)   // なめらかに
-}))
+function bgmLevel(name) {
+  let level = 0
+  for (const [w, n, r] of bgmWalkers) {
+    if (n !== name) continue
+    const k = THREE.MathUtils.clamp((r - w.distTo(pDir)) / (r - BGM_FULL), 0, 1)
+    level = Math.max(level, k * k * (3 - 2 * k))   // なめらかに
+  }
+  return level
+}
 // 曲は重ねない: 聞こえる範囲に入った順に並べ、いちばんあとに入った曲だけを流す（先に流れていた曲は消す。あとの曲の範囲を出たら、まだ範囲にいれば戻る）
-let bgmOrder = []   // 聞こえる範囲にいる曲の名前（入った順）
+// 毎フレーム呼ぶので、配列や Map は作り直さずに使い回す
+const bgmOrder = []   // 聞こえる範囲にいる曲の名前（入った順）
+const bgmLevels = new Map()
 function updateMusic(on) {
-  const levels = new Map(bgmNames.map(name => [name, on ? bgmLevel(name) : 0]))
-  bgmOrder = bgmOrder.filter(name => levels.get(name) > 0)
-  for (const name of bgmNames) if (levels.get(name) > 0 && !bgmOrder.includes(name)) bgmOrder.push(name)
+  for (const name of bgmNames) bgmLevels.set(name, on ? bgmLevel(name) : 0)
+  for (let i = bgmOrder.length - 1; i >= 0; i--) if (!(bgmLevels.get(bgmOrder[i]) > 0)) bgmOrder.splice(i, 1)
+  for (const name of bgmNames) if (bgmLevels.get(name) > 0 && !bgmOrder.includes(name)) bgmOrder.push(name)
   const playing = bgmOrder.at(-1)
-  for (const name of bgmNames) sfx.setMusic(name, name === playing ? levels.get(name) : 0)
+  for (const name of bgmNames) sfx.setMusic(name, name === playing ? bgmLevels.get(name) : 0)
 }
 // 缶を持った sabちゃんが近づくと、ドット絵のキャラは立ち止まって sabちゃんの方を向く（10m 以内。pixelSprite.js）
 // こちらを向いている距離（WATCH_DIST）なら、Enter（いちばん近いキャラ）かキャラをタップで缶をあげられる。もらったキャラは sabちゃんから 5m より離れないようについてくる（ページを開き直すと戻る）
@@ -1660,9 +1672,8 @@ const AMB_WAVE_FAR = 2.5  // この距離の海は 0 として数える (m)。2m
 let ambT = 0, ambWave = 0
 const _ambCam = new THREE.Vector3()
 const _ambSide = new THREE.Vector3(), _ambAxis = new THREE.Vector3(), _ambDir = new THREE.Vector3(), _ambRight = new THREE.Vector3()
-const isSeaAt = dir => R_OCEAN + dir.dot(oceanMesh.position) > getGroundHeight(dir) - 1
+const isSeaAt = dir => R_OCEAN + dir.dot(oceanMesh.position) > groundAt(dir)
 function measureWaveNear() {
-  const keepHit = _groundHitObj   // getGroundHeight が書き換えるので戻しておく
   let near = isSeaAt(pDir) ? 1 : 0
   _ambRight.crossVectors(pDir, pFwd).normalize()
   for (const d of AMB_SAMPLE_D) {
@@ -1676,7 +1687,6 @@ function measureWaveNear() {
       if (isSeaAt(_ambDir)) { near = c; break }
     }
   }
-  _groundHitObj = keepHit
   return near
 }
 let sabMoveIn = 0   // 屋外で前後・左右に動かしている強さ（0〜1。俯瞰中は 0）。後ろからの視点のときだけ「フォン…フォン…」と鳴らす（sfx.js）
@@ -1702,8 +1712,7 @@ function giveKanNearest() {
 // タップ: 当たったキャラが GIVE_DIST 以内なら缶をあげる。あげたら true
 function giveKanByTap(e) {
   if (!held.kan || transitioning || overviewMode || interior) return false
-  _pointer.set((e.clientX / window.innerWidth) * 2 - 1, -(e.clientY / window.innerHeight) * 2 + 1)
-  _iconRay.setFromCamera(_pointer, camera)
+  rayFromPointer(e, _iconRay)
   for (const group of spriteWalkers) {
     const w = group.hit(_iconRay, pDir, GIVE_DIST)
     if (w) return giveKan(group, w)
@@ -1714,22 +1723,15 @@ function giveKanByTap(e) {
 // bluedog（my-3d-parts/parts/bluedog.js の 3D モデル。bluedog.js）: 高さ 1m、開くたびに陸のランダムな地点に 12 匹出して歩き回らせる
 const bluedogs = createBluedogWalkers({
   scene, count: 12, height: 1, speed: 0.8, radius: R_C,
-  getGround: dir => getGroundHeight(dir) - 1,
+  getGround: groundAt,
   waterLevel: R_OCEAN + TIDE_SHIFT, spawn: { dir: pDir, fwd: pFwd },
 })
 
 // ゆっくり進む岩（wanderRocks.js）: 星のランダムな場所に 50 個置き、それぞれ大円に沿って 1〜2cm/s で進める。場所は端末の時計で決める
 // 地面は乗りものを含まない地形（baseTerrainMeshes）で測る。建物（colliders）は囲む円のふちに沿って回り込む
-const _rockGroundHits = []
 const wanderRocks = createWanderRocks({
   scene, count: 50, obstacles: colliders,
-  getGround: dir => {
-    _groundOrigin.copy(dir).multiplyScalar((R_C + LAND_LIFT) * 1.5)
-    raycaster.set(_groundOrigin, _groundRayDir.copy(dir).negate())
-    _rockGroundHits.length = 0
-    raycaster.intersectObjects(baseTerrainMeshes, false, _rockGroundHits)
-    return _rockGroundHits.length ? _rockGroundHits[0].point.length() : R_C
-  },
+  getGround: dir => groundAt(dir, baseTerrainMeshes),
 })
 
 // スニーカーの小鳥（my-3d-parts/parts/sneaker.js の 3D モデル。sneaker.js）: 高さ 1m、開くたびに陸のランダムな地点に 6 組（一足ずつ）出して、右足・左足の順に交互に飛ばす
@@ -1738,7 +1740,7 @@ const SNEAKER_BLUE = 0x3e5f9a
 const sneakers = createSneakerWalkers({
   scene, count: 6, height: 1, radius: R_C,
   colorsOf: i => i < 3 ? { upper: SNEAKER_BLUE } : null,
-  getGround: dir => getGroundHeight(dir) - 1,
+  getGround: groundAt,
   waterLevel: R_OCEAN + TIDE_SHIFT,
 })
 
@@ -1758,7 +1760,7 @@ function seaSurfaceHeight(dir) {
 // 泡玉（my-3d-parts/parts/awadama.js の 3D モデル。awadama.js）: 高さ 1m・からだは海面と同じ色・陰影なし、sabちゃんから 100m 以内の海に 8 つまで、プカッと浮かんでしばらく揺れたらパッと消える
 const awadamas = createAwadamaFloaters({
   scene, count: 8, height: 1, radius: R_C,
-  getGround: dir => getGroundHeight(dir) - 1,
+  getGround: groundAt,
   getSeaLevel: seaSurfaceHeight,
   shade: false,   // 光を受けず陰影がつかない（色そのまま）
   colors: { 'からだ': new THREE.Color(OCEAN_COLOR_A).lerp(new THREE.Color(OCEAN_COLOR_B), 0.5).getHex() },   // からだは海面の 2 色の帯の真ん中の色
@@ -1777,8 +1779,7 @@ const _waterHits = []
 // 指の下の水面の点（ワールド座標）。投げ込めないときは null
 function hitWater(e) {
   if (coinCount <= 0 || transitioning || overviewMode || interior || viewCut) return null
-  _pointer.set((e.clientX / window.innerWidth) * 2 - 1, -(e.clientY / window.innerHeight) * 2 + 1)
-  _waterRay.setFromCamera(_pointer, camera)
+  rayFromPointer(e, _waterRay)
   _waterRay.far = WATER_REACH
   _waterHits.length = 0
   oceanMesh.raycast(_waterRay, _waterHits)
@@ -1789,7 +1790,7 @@ function hitWater(e) {
   _waterRay.far = hit.distance
   if (_waterRay.intersectObjects(terrainMeshes, false).length > 0) return null
   const dir = _waterHit.copy(hit.point).normalize()
-  if (hit.point.length() - (getGroundHeight(dir) - 1) < WATER_MIN_DEPTH) return null
+  if (hit.point.length() - groundAt(dir) < WATER_MIN_DEPTH) return null
   return hit.point
 }
 const _waterHit = new THREE.Vector3()
@@ -1818,7 +1819,7 @@ function updateAmbientRipples(dt) {
     _arDir.copy(_arFwd).multiplyScalar(Math.cos(ang)).addScaledVector(_arSide, Math.sin(ang))
       .multiplyScalar(Math.sin(a)).addScaledVector(pDir, Math.cos(a)).normalize()
     const sea = seaSurfaceHeight(_arDir)
-    if (sea - (getGroundHeight(_arDir) - 1) < AMB_RIPPLE_MIN_DEPTH) continue
+    if (sea - groundAt(_arDir) < AMB_RIPPLE_MIN_DEPTH) continue
     waterRipples.spawn(_arDir.clone().multiplyScalar(sea), {
       rings: Math.random() < 0.4 ? 2 : 1,
       rEnd: 1.4 + Math.random() * 1.6,
@@ -1831,8 +1832,7 @@ function updateAmbientRipples(dt) {
 // 指の下の泡玉（タッチすると消える）。カメラから WATER_REACH 以内のものだけ
 function hitAwadama(e) {
   if (transitioning || overviewMode || interior || viewCut) return null
-  _pointer.set((e.clientX / window.innerWidth) * 2 - 1, -(e.clientY / window.innerHeight) * 2 + 1)
-  _waterRay.setFromCamera(_pointer, camera)
+  rayFromPointer(e, _waterRay)
   _waterRay.far = WATER_REACH
   return awadamas.hit(_waterRay)
 }
@@ -1852,27 +1852,26 @@ function throwCoinToWater(e) {
 //   場所と縁の形は constants.js の SPARKLE_AT（地面の EF のドット絵も同じ範囲に貼る。coccolith.js）
 const sparkleFountains = SPARKLE_AT.map(({ lat, lon, edgeSeed }) => {
   const dir = dirOf(lat, lon)
-  return createSparkleFountain({ scene, dir, ground: Math.max(getGroundHeight(dir) - 1, R_OCEAN), edgeSeed })
+  return createSparkleFountain({ scene, dir, ground: Math.max(groundAt(dir), R_OCEAN), edgeSeed })
 })
 // 光の粒のクラゲ（kurage.js）: 光の粒の立ちのぼりの 2 か所の宙に、光でできたクラゲがふわふわ漂い、2 か所のあいだをゆっくり行ったり来たりする
 const kurage = createKurage({
   scene, from: dirOf(SPARKLE_AT[0].lat, SPARKLE_AT[0].lon), to: dirOf(SPARKLE_AT[1].lat, SPARKLE_AT[1].lon),
-  groundAt: dir => Math.max(getGroundHeight(dir) - 1, R_OCEAN),
+  groundAt: dir => Math.max(groundAt(dir), R_OCEAN),
 })
 // うろうろするクラゲ（kurage.js）: 星のあちこちのランダムな所で、地面から 2m の低い所をうろうろする
 //   花壇の花を持った sabちゃんが近づくと、1 匹ついてくる
-//   地面は毎フレーム少しずつ測り直す。getGroundHeight は乗り物に乗っているかの判定用に _groundHitObj を書き換えるので戻しておく
+//   地面は毎フレーム少しずつ測り直す
 const kurageWander = createKurageWander({
   scene, count: 20,
-  groundAt: dir => { const keep = _groundHitObj; const g = Math.max(getGroundHeight(dir) - 1, R_OCEAN); _groundHitObj = keep; return g },
+  groundAt: dir => Math.max(groundAt(dir), R_OCEAN),
 })
 
 // カニ（my-3d-parts/parts/kani.js の 3D モデル。kani.js）: 高さ 0.8m、開くたびに星の x プラス側（昼側）の陸のランダムな地点に 20 匹出して縦歩きでうろうろさせる
 //   sabちゃんが 8m まで近づいたカニは止まってそちらを向き、はさみを上げてチョキチョキする
-//   getGroundHeight は乗り物に乗っているかの判定用に _groundHitObj を書き換えるので戻しておく
 const kanis = createKaniWalkers({
   scene, count: 20, height: 0.8, radius: R_C,
-  getGround: dir => { const keep = _groundHitObj; const g = getGroundHeight(dir) - 1; _groundHitObj = keep; return g },
+  getGround: groundAt,
   waterLevel: R_OCEAN + TIDE_SHIFT,
 })
 
@@ -1898,7 +1897,7 @@ for (const row of YANAGI_ROWS) {
     for (; next <= end; next += YANAGI_GAP) {
       const s = (next - start) / len
       const dir = A.clone().multiplyScalar(Math.sin((1 - s) * arc)).addScaledVector(B, Math.sin(s * arc)).normalize()
-      const ground = getGroundHeight(dir) - 1
+      const ground = groundAt(dir)
       if (ground >= R_OCEAN + YANAGI_SHORE) yanagis.push(createYanagi({ scene, dir, ground, windAxis: cloudOrbitAxis }))   // 雲の流れていく向きになびく
     }
     start += len
@@ -1930,7 +1929,7 @@ const tsueTops = []
     if (flip) fwd.negate()
     _side.crossVectors(dir, fwd).normalize()             // +x
     tsue.quaternion.setFromRotationMatrix(_m.makeBasis(_side, dir, fwd))
-    tsue.position.copy(dir).multiplyScalar(getGroundHeight(dir) - 1 - TSUE_SINK)
+    tsue.position.copy(dir).multiplyScalar(groundAt(dir) - TSUE_SINK)
     tsue.traverse(o => { if (o.isMesh) { o.castShadow = tsue.position.x > 0; o.receiveShadow = false } })
     scene.add(tsue)
     tsueTops[tsueTops.length - 1].push(tsue.position.clone().addScaledVector(dir, TSUE_H))
@@ -1968,7 +1967,7 @@ let edaBranch
   const eda = createEda({ scale: EDA_SCALE })
   eda.name = 'eda'
   eda.rotation.set(Math.PI / 2, THREE.MathUtils.degToRad(EDA_SPIN), 0, 'YXZ')   // +z → -y（下）
-  eda.position.copy(up).multiplyScalar(getGroundHeight(up) - 1 + EDA_ALT)
+  eda.position.copy(up).multiplyScalar(groundAt(up) + EDA_ALT)
   eda.traverse(o => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = false } })
   scene.add(eda)
   edaBranch = eda
@@ -2339,7 +2338,7 @@ function animate() {
   }
   // コンパスは「地面の法線」と「向いている方向」で方角を出す。俯瞰中は画面の真ん中の地点で、画面の上を向いている方向
   // 室内は方角がないので隠す
-  compassEl.hidden = !!interior
+  if (compassEl.hidden !== !!interior) compassEl.hidden = !!interior   // 変わったときだけ書く
   if (!interior) {
     if (overviewMode) drawCompass(_hudDir.copy(camera.position).normalize(), hudUp)
     else drawCompass(pDir, pFwd)
@@ -2360,8 +2359,9 @@ function animate() {
   sfx.setMoving(!interior && !overviewMode && !outdoorView.fp && !transitioning && !viewCut ? sabMoveIn : 0)
   sabMoveIn = 0
   if (!interior && (ambT -= dt) <= 0) { ambT = AMB_SAMPLE_T; ambWave = measureWaveNear() }
-  // 水中かは毎フレーム見る（潜った瞬間に音を切り替える）
-  const ambWater = !interior && !overviewMode && camera.position.length() < seaSurfaceHeight(_ambCam.copy(camera.position).normalize())
+  // 水中かは毎フレーム見る（潜った瞬間に音を切り替える）。海面は星の中心から R_OCEAN + TIDE_SHIFT より高くならないので、それより上なら測らない
+  const camR = camera.position.length()
+  const ambWater = !interior && !overviewMode && camR < R_OCEAN + TIDE_SHIFT && camR < seaSurfaceHeight(_ambCam.copy(camera.position).normalize())
   sfx.setAmbience(interior ? { wind: 0.25, wave: 0 } : { wind: plankOn ? PLANK_WIND : 1, wave: ambWave, water: ambWater, silent: overviewMode })
   updateMusic(!interior && !overviewMode)
   coinIntro.update(dt, sabchan.group.position)
@@ -2409,6 +2409,7 @@ sabchan.group.traverse(o => { if (o.material?.isMeshPhongMaterial) _sabShine.add
 const _toLambert = toLambert(scene, m => m.metalness >= 0.5 || _sabShine.has(m))
 for (const lamp of lamps) lamp.glow = _toLambert.get(lamp.glow) ?? lamp.glow   // ライトの頭の発光は updateLampLight で点け消しする
 scene.traverse(o => { if (o.userData.noSun) ignoreSun(o) })   // 夜の側の森は太陽の光を受けない（lambert.js）
+shareEmissiveVColor(scene)   // 「頂点の色で光らせる」パッチを書き方の違いによらず 1 つのシェーダーにする（lambert.js）
 
 // 最初の描画で 30 近いシェーダーを 1 本ずつ同期でコンパイルすると、初回訪問のスマホでは数秒固まる
 // 先にまとめて非同期でコンパイルさせ（KHR_parallel_shader_compile があれば GPU 側で並列に進む）、そろってから描き始める

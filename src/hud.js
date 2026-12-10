@@ -92,6 +92,7 @@ export function createCompass(canvas) {
 export function createVethIndicator(canvas) {
   const ctx = canvas.getContext('2d')
   let left = '', top = ''
+  let lastAngle = NaN, lastBright = null
 
   function drawVethIndicator(camPos, pDir, pFwd, vethPos) {
     const ww = window.innerWidth, wh = window.innerHeight
@@ -121,6 +122,10 @@ export function createVethIndicator(canvas) {
 
     const arrowAngle = Math.atan2(-screenY, screenX) + (inFront > 0 ? 0 : Math.PI)
     const bright = inFront > 0
+    // ほとんど回っておらず明るさも同じなら描き直さない
+    if (bright === lastBright && Math.abs(arrowAngle - lastAngle) < 0.005) return
+    lastBright = bright
+    lastAngle = arrowAngle
 
     ctx.clearRect(0, 0, 28, 28)
     ctx.beginPath(); ctx.arc(14, 14, 12, 0, Math.PI * 2)

@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { rand } from './util.js'
 import { createSneakerInstances, sneakerFlapAngle, SNEAKER_HEIGHT, SNEAKER_HOP } from '../my-3d-parts/parts/sneaker.js'
 import { createBlobShadows, polygonShadow } from './blobShadow.js'
 
@@ -18,7 +19,6 @@ const SHADOW_L   = 8.4
 const NEAR_DIST  = [3, 6]       // near のとき、スポーン地点から離す距離 (m)
 const GLOW       = 0.1          // 自発光（色に対する割合。部品の標準は 0.45）
 
-const rand = ([a, b]) => a + Math.random() * (b - a)
 const ease = s => (1 - Math.cos(Math.PI * s)) / 2
 const _axis = new THREE.Vector3()
 const _side = new THREE.Vector3()

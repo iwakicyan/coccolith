@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { smooth } from './util.js'
 import { createAominoumiushiSwarm, AOMINOUMIUSHI_FLAP } from '../my-3d-parts/parts/aominoumiushi.js'
 
 // ============================================================
@@ -56,7 +57,6 @@ const progress = (t, T, a) => {
   if (t > T - a) { const u = T - t; return 1 - v * u * u / (2 * a) }
   return v * (t - a / 2)
 }
-const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t) }
 // 決まった並びの乱数（seed ごとに同じ）
 const rng = seed => () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296 }
 const DEG = Math.PI / 180

@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { dirOf } from './util.js'
 import { createWallSprite } from './wallSprite.js'
 import NEUSAGI from './pixelArt/neusagi.js'
 import { createNoise3D } from 'simplex-noise'
@@ -156,12 +157,8 @@ export const TREEHOUSE_AT = { lat: 53.0, lon: -171.0 }
 //   TOP → BOTTOM: 頂上から地面の高さまでのグラデーション
 export const DOME = { lat: -45.0, lon: 150.0, R: 50, SINK: 15, TOP: 0x6657BA, BOTTOM: 0xBA6057 }
 
-// 緯度経度（度）→ 球面上の単位ベクトル
-export function dirOf(lat, lon) {
-  const phi   = (90 - lat)  * Math.PI / 180
-  const theta = (lon + 180) * Math.PI / 180
-  return new THREE.Vector3(Math.sin(phi) * Math.cos(theta), Math.cos(phi), Math.sin(phi) * Math.sin(theta))
-}
+// 緯度経度（度）→ 球面上の単位ベクトル（util.js。main.js などはここから読む）
+export { dirOf }
 
 // 陸地判定のノイズ（LAND_THRESHOLD 以上が陸）。地形・岩・草地で同じ式を使う
 // オクターブ重ね: 低周波で大陸形状、高周波で細かい起伏

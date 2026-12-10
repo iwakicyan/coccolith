@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { rand, pointPixelScale } from './util.js'
 import { R_C } from './constants.js'
 
 // ============================================================
@@ -45,7 +46,6 @@ const FOLLOW_WARP = 200         // これより離れたら（JUMP したとき�
 const TRAIL_V     = 1.5         // 触手がなびく長さに使う速さの上限 (m/s)。速く追いかけても触手が伸びすぎないように
 const COLORS   = [0xbfeeff, 0xffd0f0, 0xdcd0ff, 0xc8fff0, 0xfff0d8]   // クラゲの色（順番に使う）
 
-const rand = ([a, b]) => a + Math.random() * (b - a)
 const f2 = v => v.toFixed(3)
 
 const vertexShader = /* glsl */ `
@@ -259,12 +259,10 @@ export function createKurage({ scene, from, to, groundAt }) {
   points.frustumCulled = false   // 2 か所のあいだに広がっていて、位置はシェーダーで決めるので、見えるかどうかの判定はしない（地平線カリングも外れる）
   scene.add(points)
 
-  const _size = new THREE.Vector2()
   // timeSec: 秒 / camera・renderer: 粒の大きさを画面に合わせる
   function update(timeSec, camera, renderer) {
     uniforms.uTime.value = timeSec
-    renderer.getDrawingBufferSize(_size)
-    uniforms.uPixel.value = _size.y / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2))
+    uniforms.uPixel.value = pointPixelScale(camera, renderer)
   }
   return { points, update }
 }
@@ -317,7 +315,7 @@ export function createKurageWander({ scene, count, groundAt }) {
   points.frustumCulled = false   // 星のあちこちに散らばっていて、位置はシェーダーで決めるので、見えるかどうかの判定はしない
   scene.add(points)
 
-  const _size = new THREE.Vector2(), _toHome = new THREE.Vector3(), _p = new THREE.Vector3(), _v = new THREE.Vector3()
+  const _toHome = new THREE.Vector3(), _p = new THREE.Vector3(), _v = new THREE.Vector3()
   const _toSab = new THREE.Vector3(), _axis = new THREE.Vector3()
   let last = null, next = 0
   let follower = null   // ついてきているクラゲ（1 匹だけ）
@@ -374,8 +372,7 @@ export function createKurageWander({ scene, count, groundAt }) {
     centerAttr.needsUpdate = true
     velAttr.needsUpdate = true
     uniforms.uTime.value = timeSec
-    renderer.getDrawingBufferSize(_size)
-    uniforms.uPixel.value = _size.y / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2))
+    uniforms.uPixel.value = pointPixelScale(camera, renderer)
   }
   return { points, update }
 }
