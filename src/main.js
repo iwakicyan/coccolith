@@ -1776,7 +1776,7 @@ const ebidoris = createEbidoriFloaters({
   getGround: groundAt,
   getSeaLevel: seaSurfaceHeight,
   // 1 匹ずつ 1 分に 1 回、見えていれば（カメラの視界の中・EBIDORI_RIPPLE_FAR 以内）えびどりのまわりに波紋を広げる（浮き輪より大きく）
-  onRipple: p => waterRipples.spawn(p, { rings: 3, rEnd: 4.5, life: 2.4, opacity: 0.5 }),
+  onRipple: p => waterRipples.spawn(p, { rings: 1, rEnd: 4.5, life: 2.4, opacity: 0.5 }),
   isVisible: p => {
     if (transitioning || overviewMode || interior || viewCut) return false
     if (p.distanceTo(camera.position) > EBIDORI_RIPPLE_FAR) return false
