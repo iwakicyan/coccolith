@@ -2,12 +2,15 @@ import * as THREE from 'three'
 
 // ============================================================
 //  地面をつかんで進むスワイプ（スマホ）
-//  画面の左右 1/3 を指で上から下へなでると、指を置いた地面の点が指の下についてくるように前へ進む（下から上なら下がる）
+//  画面の左右 1/3 を指で上から下へなでると、地面を手前に引き寄せるように前へ進む（下から上なら下がる）
+//    進む量は指の縦の動き × 1px あたりの距離。1px あたりの距離は、画面の下のほうでは指の下の地面がそのままついてくる量
+//    （足元の近くの地面の見え方から測る）で、上へ行くほど鈍くなり、上端（JUMP ボタンの下）では TOP_K 倍
 //  離したときの指の速さで少しすべって止まる
 //
-//  createSwipeWalk({ canvas, camera, enabled, getFrame, onTap, maxGlide })
+//  createSwipeWalk({ canvas, camera, enabled, getFrame, getTopY, onTap, maxGlide })
 //    enabled(): つかめる場面か（外・後ろからの視点で、切り替え中でないなど）
 //    getFrame(): { fwd, groundR } … 進む向き（ワールド、接平面上の単位ベクトル）と、足元の地面の半径（星の中心から m）
+//    getTopY(): 鈍さのいちばん上の高さ（px。JUMP ボタンの下端）。ここより上も同じ鈍さ
 //    onTap(e): 左右 1/3 で押して、ほとんど動かさずに離したとき（ふつうのタップとして扱う）
 //    maxGlide(): 離したあとすべる速さの上限 (m/s)
 //  down(e): canvas の pointerdown で最初に呼ぶ。true ならスワイプの候補として受け取った（ほかのタップ処理はしない）
@@ -15,7 +18,9 @@ import * as THREE from 'three'
 // ============================================================
 
 const START_PX   = 10      // これだけ動いたらスワイプ（それまではタップの候補）
-const FAR        = 40      // (m) つかめる地面の遠さの上限。地平線より上・遠すぎる所はここに張りつく（少しの指の動きで大きく飛ばないように）
+const FAR        = 40      // (m) 地面の遠さを測るときの上限（地平線より上はここに張りつく）
+const REF_Y      = 0.85    // 指の速さに合わせる高さ（画面の高さに対する割合。sabちゃんより少し下の地面）
+const TOP_K      = 0.25    // 上端での鈍さ（下のほうの何倍の速さで進むか）
 const GLIDE_TAU  = 0.18    // (s) 離したあとのすべりが弱まる速さ（0.5 秒ほどで止まる）
 const GLIDE_MIN  = 0.05    // (m/s) これより遅くなったら止める
 const VEL_WINDOW = 100     // (ms) 離す直前のこの間の動きから速さを測る
@@ -25,7 +30,7 @@ const _ray = new THREE.Raycaster()
 const _ndc = new THREE.Vector2()
 const _h = new THREE.Vector3()
 
-export function createSwipeWalk({ canvas, camera, enabled, getFrame, onTap, maxGlide }) {
+export function createSwipeWalk({ canvas, camera, enabled, getFrame, getTopY, onTap, maxGlide }) {
   let id = null, moved = false
   let x0 = 0, y0 = 0, lastX = 0, lastY = 0
   let pending = 0, glide = 0
@@ -47,6 +52,15 @@ export function createSwipeWalk({ canvas, camera, enabled, getFrame, onTap, maxG
     _h.copy(o).addScaledVector(d, t)
     const s = THREE.MathUtils.clamp(_h.dot(fwd) / _h.length(), -1, 1)
     return Math.min(FAR, groundR * Math.asin(s))
+  }
+
+  // 指が y (px) のあたりで縦に 1px 動いたとき進む距離 (m)
+  function metersPerPx(x, y) {
+    const H = window.innerHeight, yr = H * REF_Y
+    const near = Math.abs(groundAhead(x, yr - 20) - groundAhead(x, yr + 20)) / 40   // 足元の近くで指の下の地面がついてくる量
+    const top = Math.min(getTopY(), yr - 1)
+    const s = THREE.MathUtils.smoothstep(y, top, yr)   // 上端 0 → 指の速さに合わせる高さ 1
+    return near * (TOP_K + (1 - TOP_K) * s)
   }
 
   function reset() {
@@ -74,7 +88,7 @@ export function createSwipeWalk({ canvas, camera, enabled, getFrame, onTap, maxG
       glide = 0
     }
     if (enabled()) {
-      const adv = groundAhead(lastX, lastY) - groundAhead(e.clientX, e.clientY)
+      const adv = (e.clientY - lastY) * metersPerPx(e.clientX, (e.clientY + lastY) / 2)
       pending += adv
       total += adv
       const t = performance.now()

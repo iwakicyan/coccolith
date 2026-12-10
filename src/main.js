@@ -1032,6 +1032,7 @@ const swipeWalk = createSwipeWalk({
   canvas, camera,
   enabled: () => !interior && !overviewMode && !outdoorView.fp && !transitioning && !viewCut,
   getFrame: () => ({ fwd: pFwd, groundR: getGroundHeight(pDir) - 1 }),
+  getTopY: () => document.getElementById('jump-btn').getBoundingClientRect().bottom,
   onTap: e => handleTap(e),
   maxGlide: () => SPEED * moveSpeed.k * 1.5,
 })
