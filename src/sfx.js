@@ -359,10 +359,12 @@ const SEASIDE_STRUM = [1, 0, 1, -1, 0, -1, 1, -1]
 const SEASIDE_BONGO = [1, 0, 0, 2, 1, 0, 2, 0]
 const SEASIDE_BONGO_HZ = [0, 290, 420]
 
-// ボンゴの 1 打: 少し高いところから一瞬で下がる短い丸い音に、ごく小さな皮をたたくペチッを重ねる（ポコッ）
-function bongo(at, f, peak, out) {
-  tone({ at, f0: f * 1.6, f1: f, glide: 0.025, dur: 0.16, peak, attack: 0.003, out })
-  noise({ at, freq: f * 4, q: 1.2, dur: 0.025, peak: peak * 0.25, attack: 0.002, out })
+// ボンゴの 1 打: 高いところから一瞬で下がる短い丸い音に、皮をたたくパチッを重ねる（ポコッ）
+//   入りを鋭くして打った感じを出す: 立ち上がりはほぼ 0、音の高さは 2 倍から 0.012 秒で落とす
+//   パチッは曲全体のこもらせ（m.soft）を通さず、直に out2 へ（こもらせると鈍る）
+function bongo(at, f, peak, out, out2) {
+  tone({ at, f0: f * 2, f1: f, glide: 0.012, dur: 0.15, peak, attack: 0.001, out })
+  noise({ at, freq: 3500, q: 0.9, dur: 0.018, peak: peak * 0.6, attack: 0.0005, out: out2 })
 }
 
 // はじいた弦の 1 音: のこぎり波を、高い成分がすぐ消えるローパスに通す（はじいた瞬間だけ明るく、すぐ丸くなる）
@@ -476,7 +478,7 @@ const MUSIC_TRACKS = {
           strings.forEach((n, i) => pluck(at + i * 0.018, hz(n), s > 0 ? 0.022 : 0.013, m.soft))
         }
         // ボンゴ（ポコッ。軽く）
-        if (SEASIDE_BONGO[eighth]) bongo(at, SEASIDE_BONGO_HZ[SEASIDE_BONGO[eighth]], SEASIDE_BONGO[eighth] === 1 ? 0.045 : 0.035, m.soft)
+        if (SEASIDE_BONGO[eighth]) bongo(at, SEASIDE_BONGO_HZ[SEASIDE_BONGO[eighth]], SEASIDE_BONGO[eighth] === 1 ? 0.045 : 0.035, m.soft, m.level)
         // シェイカー（裏拍にごく小さく、シャッ）
         if (eighth % 2 === 1) noise({ at, freq: 6000, q: 0.8, dur: 0.12, peak: 0.005, attack: 0.02, type: 'bandpass', out: m.soft })
         m.step = (m.step + 1) % (8 * SEASIDE_CHORDS.length)
