@@ -4,22 +4,27 @@ import * as THREE from 'three'
 //  海面のさざなみ — 海面球のマテリアル（Lambert）に、ゆっくり流れる明るい帯を描き足す
 //  addOceanWaves(material): onBeforeCompile でフラグメントに数行足す。頂点は動かさない（海面の高さを測るレイとずれないように）
 //    戻り値の update(t) を毎フレーム呼ぶ（t は秒）
-//  模様: ワールド座標の平面波を 3 本重ね、もう 1 本で位相をゆらして波打たせる。山のところだけ 2 段階（step）で明るくする
+//  模様: 向きのちがう 2 本の帯（ワールド座標の平面波の山）を、長い波 2 本で位相をゆらしてくねらせる
+//    帯どうしは足さずに max で重ねる（足すと交わった所だけ明るい水玉になる）。目立つ帯は芯を 2 段階目（step）で明るくする
 //  遠く（カメラから FADE_FAR 先）は細かい縞がちらつくので、だんだん消す
 // ============================================================
 
 const CREST_COLOR = 0xa6d8ec   // 帯の色（海の 2 色より明るい水色）
 const MIX_LOW     = 0.16       // 低い段の混ぜ具合
 const MIX_HIGH    = 0.34       // 高い段の混ぜ具合
+const BAND1       = 0.60       // 目立つ帯の幅（sin がこれより上の所。大きいほど細い）
+const BAND1_CORE  = 0.90       // 目立つ帯の芯（高い段）
+const BAND2       = 0.82       // 細い帯の幅
 const FADE_NEAR   = 50         // (m) ここまではくっきり
 const FADE_FAR    = 130        // (m) ここで消える
 
-// 波ごとの向き・波数 k (rad/m)・角速度 w (rad/s)。進む速さは w/k（0.3〜0.6 m/s）
+// 波ごとの向き・波数 k (rad/m)・角速度 w (rad/s)。帯が進む速さは w/k（0.4〜0.5 m/s）
+//   0: いちばん目立つ帯  1: 向きのちがう細い帯  2, 3: 帯をくねらせる長い波（位相のゆらし）
 const WAVES = [
-  { d: new THREE.Vector3( 0.8,  0.2,  0.56).normalize(), k: 0.85, w:  0.42 },
-  { d: new THREE.Vector3(-0.3,  0.9,  0.3 ).normalize(), k: 0.62, w:  0.30 },
-  { d: new THREE.Vector3( 0.2, -0.5,  0.84).normalize(), k: 1.15, w: -0.40 },
-  { d: new THREE.Vector3( 0.6,  0.6, -0.5 ).normalize(), k: 0.23, w:  0.12 },   // 位相のゆらし（長い波）
+  { d: new THREE.Vector3( 0.8,  0.2,  0.56).normalize(), k: 0.70, w:  0.35 },
+  { d: new THREE.Vector3(-0.3,  0.9,  0.3 ).normalize(), k: 0.50, w: -0.22 },
+  { d: new THREE.Vector3( 0.2, -0.5,  0.84).normalize(), k: 0.21, w:  0.10 },
+  { d: new THREE.Vector3( 0.6,  0.6, -0.5 ).normalize(), k: 0.33, w: -0.14 },
 ]
 const TAU = Math.PI * 2
 
@@ -44,14 +49,14 @@ uniform vec4 uWavePhase;
 uniform vec3 uCrest;`)
       .replace('#include <color_fragment>', `#include <color_fragment>
 {
-  float warp = 1.6 * sin(dot(vWavePos, uWaveDir[3]) + uWavePhase.w);
-  float h = sin(dot(vWavePos, uWaveDir[0]) + uWavePhase.x + warp)
-          + sin(dot(vWavePos, uWaveDir[1]) + uWavePhase.y - 0.7 * warp)
-          + 0.6 * sin(dot(vWavePos, uWaveDir[2]) + uWavePhase.z);
-  h /= 2.6;
+  float wA = sin(dot(vWavePos, uWaveDir[2]) + uWavePhase.z);
+  float wB = sin(dot(vWavePos, uWaveDir[3]) + uWavePhase.w);
+  float b1 = sin(dot(vWavePos, uWaveDir[0]) + uWavePhase.x + 1.5 * wA + 0.9 * wB);
+  float b2 = sin(dot(vWavePos, uWaveDir[1]) + uWavePhase.y + 1.2 * wB - 0.8 * wA);
   float fade = 1.0 - smoothstep(${FADE_NEAR.toFixed(1)}, ${FADE_FAR.toFixed(1)}, distance(vWavePos, cameraPosition));
-  float a = (step(0.42, h) * ${MIX_LOW.toFixed(2)} + step(0.66, h) * ${(MIX_HIGH - MIX_LOW).toFixed(2)}) * fade;
-  diffuseColor.rgb = mix(diffuseColor.rgb, uCrest, a);
+  float a1 = step(${BAND1.toFixed(2)}, b1) * ${MIX_LOW.toFixed(2)} + step(${BAND1_CORE.toFixed(2)}, b1) * ${(MIX_HIGH - MIX_LOW).toFixed(2)};
+  float a2 = step(${BAND2.toFixed(2)}, b2) * ${MIX_LOW.toFixed(2)};
+  diffuseColor.rgb = mix(diffuseColor.rgb, uCrest, max(a1, a2) * fade);
 }`)
   }
   material.customProgramCacheKey = () => 'oceanWaves'
