@@ -40,6 +40,7 @@ import { createCoin } from './coin.js'
 import { createWaterRipples } from './waterRipple.js'
 import { addOceanWaves } from './oceanWaves.js'
 import { createSwipeWalk } from './swipeWalk.js'
+import { createMoveGuide } from './moveGuide.js'
 import * as sfx from './sfx.js'
 import { createSparkleFountain } from './sparkleFountain.js'
 import { createKurage, createKurageWander } from './kurage.js'
@@ -791,6 +792,7 @@ function hideLoading() {
   if (!firstFrameMarked) {
     firstFrameMarked = true
     performance.mark('first-frame')   // 描き始めるまでの時間を測るとき用（performance.getEntriesByName('first-frame')）
+    moveGuide.arm()   // 移動方法の案内を出す（どこかを触るまで。moveGuide.js）
   }
 }
 
@@ -1037,6 +1039,8 @@ const swipeWalk = createSwipeWalk({
   maxGlide: () => SPEED * moveSpeed.k * 1.5,
   holdSpeed: () => SPEED * moveSpeed.k,   // ふつうに歩く速さ
 })
+// 移動方法の案内（moveGuide.js）: スマホでページを開いたとき、どこかを触るまで出す
+const moveGuide = createMoveGuide({ swipeUsable: () => !interior && !overviewMode && !outdoorView.fp })
 let viewFadeOutT = null      // 切り替えてからの時間 (s)。黒から明るくなっている間だけ数える
 const viewCutEase = () => { const k = Math.min(viewCut.t / VIEW_CUT_TIME, 1); return k * k }   // だんだん速く
 

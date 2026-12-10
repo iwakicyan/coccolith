@@ -250,6 +250,45 @@
     /* 自動撮影モード（?shot=1。shot.js）: 下のコントローラーと操作説明を隠し、HUD は残す */
     body.shot #drive-btn, body.shot #joy-right, body.shot #tab-btn { display: none; }
     body.hide-drive #drive-btn, body.hide-drive #joy-right { display: none; }   /* 操作設定の「スワイプのみ」で、外で後ろからの視点のとき（settings.js） */
+    /* 移動方法の案内（moveGuide.js）: スマホでページを開いたとき、どこかを触るまで半透明で出す。触ったものはそのままゲームに届く（pointer-events: none）
+       左右 1/3 のスワイプできる範囲（JUMP ボタンの下から下端まで。--guide-top は moveGuide.js が入れる）に、指の点が上から下へすべるアニメーション。直進ボタンは明滅させる */
+    #move-guide { position: fixed; inset: 0; z-index: 15; pointer-events: none; transition: opacity 0.4s; }
+    #move-guide[hidden] { display: none; }
+    #move-guide.done { opacity: 0; }
+    #move-guide .mg-area {
+      position: absolute; top: var(--guide-top, 140px); bottom: 0; width: calc(100vw / 3);
+      background: rgba(255,255,255,0.07); border: 2px dashed rgba(255,255,255,0.28); border-bottom: none;
+      border-radius: 18px 18px 0 0;
+    }
+    #move-guide .mg-left  { left: 0; border-left: none; border-radius: 0 18px 0 0; }
+    #move-guide .mg-right { right: 0; border-right: none; border-radius: 18px 0 0 0; }
+    #move-guide .mg-label {
+      position: absolute; top: 14px; left: 0; right: 0; text-align: center;
+      color: rgba(255,255,255,0.75); font: 12px monospace; text-shadow: 0 1px 3px rgba(0,0,0,0.5);
+    }
+    #move-guide .mg-dot {
+      position: absolute; left: 50%; width: 34px; height: 34px; margin-left: -17px;
+      border-radius: 50%; background: rgba(255,255,255,0.55); box-shadow: 0 0 0 6px rgba(255,255,255,0.18);
+      animation: mg-swipe 1.8s ease-in-out infinite;
+    }
+    /* 指の点のうしろに伸びる尾（上へ薄くなる） */
+    #move-guide .mg-dot::before {
+      content: ''; position: absolute; left: 50%; bottom: 50%; width: 10px; height: 90px; margin-left: -5px;
+      border-radius: 5px; background: linear-gradient(to top, rgba(255,255,255,0.4), rgba(255,255,255,0));
+    }
+    @keyframes mg-swipe {
+      0%   { top: 12%; opacity: 0; transform: scale(1.25); }
+      12%  { top: 12%; opacity: 1; transform: scale(1); }
+      70%  { top: 62%; opacity: 1; transform: scale(1); }
+      85%  { top: 66%; opacity: 0; transform: scale(1); }
+      100% { top: 66%; opacity: 0; }
+    }
+    body.guide-on #drive-btn::before { animation: mg-blink 1.1s ease-in-out infinite; }
+    @keyframes mg-blink {
+      0%, 100% { background: rgba(255,255,255,0.10); border-color: rgba(255,255,255,0.28); box-shadow: none; }
+      50%      { background: rgba(255,255,255,0.32); border-color: rgba(255,255,255,0.85); box-shadow: 0 0 18px rgba(255,255,255,0.55); }
+    }
+    body.shot #move-guide { display: none; }
     /* スマホでは直進ボタンとハンドルを外側・下に寄せる（28px → 12px） */
     @media (pointer: coarse) {
       #drive-btn  { bottom: 12px; left: 12px; }
@@ -460,6 +499,10 @@
   <canvas id="c"></canvas>
   <div id="hud"><button id="fs-btn" hidden></button><img class="hud-icon" src="/ui/obeye.png" alt="">coccolith | <img class="hud-icon" src="/ui/veth_icon.png" alt="">veth<span id="visit-count" hidden> &nbsp;|&nbsp; visitors today: <span id="visit-num"></span></span><br><span id="area-code"></span><span id="latlon"></span><span id="coin-box"><img src="/ui/coin_icon.png" alt="coin"><span id="coin-num">0</span></span><br><button id="settings-btn" aria-label="設定" data-i18n-aria="settings" aria-expanded="false"></button><button id="sound-btn"></button><button id="help-btn" aria-label="操作方法" data-i18n-aria="help" aria-expanded="false"></button></div>
   <div id="help"></div>
+  <div id="move-guide" hidden>
+    <div class="mg-area mg-left"><div class="mg-label" data-i18n="guideSwipe"></div><div class="mg-dot"></div></div>
+    <div class="mg-area mg-right"><div class="mg-label" data-i18n="guideSwipe"></div><div class="mg-dot"></div></div>
+  </div>
   <div id="settings"></div>
   <div id="ov-frame"></div>
   <canvas id="compass" width="59" height="59"></canvas>
