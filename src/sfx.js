@@ -291,7 +291,7 @@ export function setAmbience({ wind = 0, wave = 0, water = false, silent = false 
 // 聞こえないあいだは新しい音を作らず、また聞こえはじめたら曲の頭から鳴らす
 //   ambient（Abi）: パッド（三角波を 2 本ずつ少しずらして重ね、こもらせた和音）を 8 秒ごとに重ねながら入れ替え、ペンタトニックのベルをときどき 1 つディレイで残す
 //   light（Rifta）: 50 BPM（8 分音符 0.6 秒）。木琴の分散和音・柔らかいベース・柔らかいハイハット、ときどき高い木琴のメロディ
-//   seaside（razarasi）: 56 BPM のハネたリズム。ウクレレのかき鳴らし・柔らかいベース・シェイカー。響きはつけずにカラッと
+//   seaside（razarasi）: 56 BPM のハネたリズム。ウクレレのかき鳴らし・ボンゴ・シェイカー。響きはつけずにカラッと
 const MUSIC_TAU = 0.3       // 大きさを寄せる速さ（時定数 s）
 const hz = n => 440 * 2 ** ((n - 69) / 12)   // MIDI の音番号 → Hz
 const musics = {}   // 曲の名前 → { level, next, ...曲ごとのもの }
@@ -346,15 +346,24 @@ function mallet(at, f, peak, out, dur = 0.8) {
 const SEASIDE_VOL = 0.75
 const SEASIDE_BEAT = 60 / 56   // 1 拍 (s)。56 BPM
 const SEASIDE_SWING = 0.62     // 裏の 8 分音符を拍のこの位置に遅らせてハネさせる（0.5 でまっすぐ）
-// F → B♭ → G7 → C7（F メジャー。ハワイアンでおなじみの進行）を 1 小節（4 拍）ずつ。bass: ベースの根音と 5 度 / uke: ウクレレの 4 音（低い順）
+// F → B♭ → G7 → C7（F メジャー。ハワイアンでおなじみの進行）を 1 小節（4 拍）ずつ。ウクレレの 4 音（低い順）
 const SEASIDE_CHORDS = [
-  { bass: [41, 48], uke: [60, 65, 69, 72] },
-  { bass: [46, 41], uke: [62, 65, 70, 74] },
-  { bass: [43, 50], uke: [62, 65, 67, 71] },
-  { bass: [48, 43], uke: [60, 64, 67, 70] },
+  [60, 65, 69, 72],
+  [62, 65, 70, 74],
+  [62, 65, 67, 71],
+  [60, 64, 67, 70],
 ]
 // ウクレレのかき鳴らし（8 分音符ごと。0: 休み / 1: 下ろす / -1: 上げる（小さく・上の 3 弦だけ））
 const SEASIDE_STRUM = [1, 0, 1, -1, 0, -1, 1, -1]
+// ボンゴ（8 分音符ごと。0: 休み / 1: 低いほう / 2: 高いほう）と、それぞれの高さ (Hz)
+const SEASIDE_BONGO = [1, 0, 0, 2, 1, 0, 2, 0]
+const SEASIDE_BONGO_HZ = [0, 290, 420]
+
+// ボンゴの 1 打: 少し高いところから一瞬で下がる短い丸い音に、ごく小さな皮をたたくペチッを重ねる（ポコッ）
+function bongo(at, f, peak, out) {
+  tone({ at, f0: f * 1.6, f1: f, glide: 0.025, dur: 0.16, peak, attack: 0.003, out })
+  noise({ at, freq: f * 4, q: 1.2, dur: 0.025, peak: peak * 0.25, attack: 0.002, out })
+}
 
 // はじいた弦の 1 音: のこぎり波を、高い成分がすぐ消えるローパスに通す（はじいた瞬間だけ明るく、すぐ丸くなる）
 function pluck(at, f, peak, out, dur = 0.9) {
@@ -458,16 +467,16 @@ const MUSIC_TRACKS = {
     schedule(m, now) {
       if (m.next < now) m.next = now + 0.05
       while (m.next < now + 0.2) {
-        const eighth = m.step % 8, chord = SEASIDE_CHORDS[Math.floor(m.step / 8) % SEASIDE_CHORDS.length]
+        const eighth = m.step % 8, uke = SEASIDE_CHORDS[Math.floor(m.step / 8) % SEASIDE_CHORDS.length]
         const at = m.next - now
         // ウクレレ: 下ろすときは低い弦から、上げるときは高い弦から少しずつずらして鳴らす
         const s = SEASIDE_STRUM[eighth]
         if (s) {
-          const strings = s > 0 ? chord.uke : chord.uke.slice(1).reverse()
+          const strings = s > 0 ? uke : uke.slice(1).reverse()
           strings.forEach((n, i) => pluck(at + i * 0.018, hz(n), s > 0 ? 0.022 : 0.013, m.soft))
         }
-        // ベース（1 拍目に根音、3 拍目に 5 度。丸く、のびやかに）
-        if (eighth === 0 || eighth === 4) tone({ at, f0: hz(chord.bass[eighth ? 1 : 0]), dur: 1.4, peak: 0.06, attack: 0.02, out: m.level })
+        // ボンゴ（ポコッ。軽く）
+        if (SEASIDE_BONGO[eighth]) bongo(at, SEASIDE_BONGO_HZ[SEASIDE_BONGO[eighth]], SEASIDE_BONGO[eighth] === 1 ? 0.045 : 0.035, m.soft)
         // シェイカー（裏拍にごく小さく、シャッ）
         if (eighth % 2 === 1) noise({ at, freq: 6000, q: 0.8, dur: 0.12, peak: 0.005, attack: 0.02, type: 'bandpass', out: m.soft })
         m.step = (m.step + 1) % (8 * SEASIDE_CHORDS.length)
