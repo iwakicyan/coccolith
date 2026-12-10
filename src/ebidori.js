@@ -4,10 +4,11 @@ import { createEbidori, EBIDORI_HEIGHT, EBIDORI_RING } from '../my-3d-parts/part
 
 // ============================================================
 //  えびどり（my-3d-parts/parts/ebidori.js の浮き輪の鳥）を海に浮かべて、ゆっくり流す
-//  出る場所: 起動したときのスポーン地点（spawnDir）から SPAWN_DIST の範囲の、水深が MIN_DEPTH 以上の海。向きはランダム
+//  出る場所: 水深が MIN_DEPTH 以上の海。spawnDir があればそこから SPAWN_DIST の範囲、なければ星じゅうのランダムな所。向きはランダム
+//  形とマテリアルは 1 体ぶん作って写す（clone。ジオメトリとマテリアルは使い回す）
 //  浮き方: 浮き輪の管の真ん中を海面の高さにそろえ、上下にゆらゆら・少し傾く（1 体ずつ揺れの拍子をずらす）
 //  流れ方: 前（くちばしの向き）へ SPEED で進み、向きは少しずつふらふら変える。前が浅瀬（水深 MIN_DEPTH 未満）なら向きを変えて止まる
-//  海面の高さは毎フレーム getSeaLevel で測る（潮で動くので。海面には BVH があるので軽い）
+//  海面の高さは毎フレーム getSeaLevel で測る（潮で動くので。海面には BVH があるので軽い）。前の浅瀬は SHALLOW_CHECK ごとに見る（数が多いので）
 // ============================================================
 
 const SPAWN_DIST = [20, 80]     // スポーン地点から出る場所までの距離 (m)
@@ -17,6 +18,7 @@ const SPEED      = 0.6          // 流れる速さ (m/s)
 const WANDER     = 0.15         // 向きのふらつき (rad/s)
 const TURN_AWAY  = 0.6          // 前が浅瀬のときに向きを変える速さ (rad/s)
 const LOOK_AHEAD = 1.5          // 浅瀬を見る先の距離（高さに対して）
+const SHALLOW_CHECK = 0.25      // 前の浅瀬を見る間隔 (s)
 const BOB        = 0.04         // 上下の揺れ（高さに対して）
 const BOB_PERIOD = 3.2          // 上下の揺れの周期 (s)
 const TILT       = 0.06         // 傾きの揺れ (rad)
@@ -35,18 +37,24 @@ function move(dir, v, dist, radius, out = new THREE.Vector3()) {
 }
 const tangent = (v, dir) => v.addScaledVector(dir, -v.dot(dir)).normalize()
 
-// count: 数 / height: 高さ (m) / radius: 星の半径 (m) / spawnDir: 出る場所の真ん中（星の中心からの向き）
+// count: 数 / height: 高さ (m) / radius: 星の半径 (m) / spawnDir: 出る場所の真ん中（星の中心からの向き）。null なら星じゅうのランダムな所
 // getGround(dir): その向きの地面の高さ（星の中心から m）/ getSeaLevel(dir): その向きの海面の高さ（星の中心から m）
-export function createEbidoriFloaters({ scene, count = 3, height = 1.5, radius, spawnDir, getGround, getSeaLevel }) {
+export function createEbidoriFloaters({ scene, count = 3, height = 1.5, radius, spawnDir = null, getGround, getSeaLevel }) {
   const k = height / EBIDORI_HEIGHT                 // モデル単位 → m
   const sink = EBIDORI_RING.TUBE * k               // 浮き輪の底から管の真ん中まで (m)
   const depth = dir => getSeaLevel(dir) - getGround(dir)
   const floaters = []
+  const proto = createEbidori({ height })
 
   for (let i = 0; i < count; i++) {
     const dir = new THREE.Vector3()
     let ok = false
-    for (let n = 0; n < 60 && !ok; n++) {
+    for (let n = 0; n < 200 && !ok; n++) {
+      if (!spawnDir) {
+        dir.randomDirection()
+        ok = depth(dir) >= MIN_DEPTH && !floaters.some(f => radius * f.dir.angleTo(dir) < MIN_GAP)
+        continue
+      }
       _side.randomDirection().addScaledVector(spawnDir, -_side.dot(spawnDir)).normalize()
       _axis.crossVectors(spawnDir, _side).normalize()
       const [r0, r1] = SPAWN_DIST
@@ -55,11 +63,12 @@ export function createEbidoriFloaters({ scene, count = 3, height = 1.5, radius, 
       ok = depth(dir) >= MIN_DEPTH && !floaters.some(f => radius * f.dir.angleTo(dir) < MIN_GAP)
     }
     if (!ok) continue
-    const model = createEbidori({ height })
+    const model = proto.clone()
     model.name = 'えびどり'
     scene.add(model)
     floaters.push({ model, dir, fwd: tangent(new THREE.Vector3().randomDirection(), dir),
-      turn: rand([-1, 1]) * WANDER, seed: Math.random() * 10 })
+      turn: rand([-1, 1]) * WANDER, seed: Math.random() * 10,
+      check: Math.random() * SHALLOW_CHECK, blocked: false })
   }
 
   let time = 0
@@ -71,8 +80,13 @@ export function createEbidoriFloaters({ scene, count = 3, height = 1.5, radius, 
       f.turn = Math.max(-WANDER, Math.min(WANDER, f.turn))
       f.fwd.applyAxisAngle(f.dir, f.turn * dt)
       // 前が浅瀬なら向きを変えて止まる。深ければ進む
-      move(f.dir, f.fwd, LOOK_AHEAD * height, radius, _ahead)
-      if (depth(_ahead) < MIN_DEPTH) f.fwd.applyAxisAngle(f.dir, TURN_AWAY * dt * (f.turn >= 0 ? 1 : -1))
+      f.check -= dt
+      if (f.check <= 0) {
+        f.check += SHALLOW_CHECK
+        move(f.dir, f.fwd, LOOK_AHEAD * height, radius, _ahead)
+        f.blocked = depth(_ahead) < MIN_DEPTH
+      }
+      if (f.blocked) f.fwd.applyAxisAngle(f.dir, TURN_AWAY * dt * (f.turn >= 0 ? 1 : -1))
       else move(f.dir, f.fwd, SPEED * dt, radius, f.dir)
       tangent(f.fwd, f.dir)
 
