@@ -11,16 +11,17 @@ import * as THREE from 'three'
 // ============================================================
 
 const CREST_COLOR = 0xa6d8ec   // 帯の色（海の 2 色より明るい水色）
-const MIX_LOW     = 0.16       // 低い段の混ぜ具合
-const MIX_HIGH    = 0.34       // 高い段の混ぜ具合
+const MIX_LOW     = 0.11       // 低い段の混ぜ具合
+const MIX_HIGH    = 0.24       // 高い段の混ぜ具合
 const BAND        = -0.28      // 帯の幅（sin がこれより上の所。大きいほど細い。-0.28 で波長の 6 割ほど）
 const CORE        = 0.86       // 芯の幅（同じく。帯の中の高い段）
 const CORE_WIDTH_VAR = 0.10    // 芯の幅のばらつき（CORE ± これ）
 const CORE_SHIFT  = 1.2        // 芯を帯の中でずらす量 (rad)。帯の半幅 1.85rad − 芯の半幅を超えないように（はみ出さない）
+const SPEED       = 0.6        // 流れの速さ（WAVES の w にまとめて掛ける）
 const FADE_NEAR   = 50         // (m) ここまではくっきり
 const FADE_FAR    = 130        // (m) ここで消える
 
-// 波ごとの向き・波数 k (rad/m)・角速度 w (rad/s)。帯が進む速さは w/k（0.4〜0.5 m/s）
+// 波ごとの向き・波数 k (rad/m)・角速度 w (rad/s)。帯が進む速さは w/k × SPEED（0.3 m/s ほど）
 //   0: 帯  1, 2: 帯をくねらせる長い波（位相のゆらし）  3: 芯を帯の中でずらす長い波
 const WAVES = [
   { d: new THREE.Vector3( 0.8,  0.2,  0.56).normalize(), k: 0.70, w:  0.35 },
@@ -68,10 +69,10 @@ uniform vec3 uCrest;`)
   function update(t) {
     const p = uniforms.uWavePhase.value
     p.set(
-      (t * WAVES[0].w) % TAU,
-      (t * WAVES[1].w) % TAU,
-      (t * WAVES[2].w) % TAU,
-      (t * WAVES[3].w) % TAU,
+      (t * SPEED * WAVES[0].w) % TAU,
+      (t * SPEED * WAVES[1].w) % TAU,
+      (t * SPEED * WAVES[2].w) % TAU,
+      (t * SPEED * WAVES[3].w) % TAU,
     )
   }
 
