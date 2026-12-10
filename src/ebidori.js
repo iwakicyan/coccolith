@@ -1,11 +1,11 @@
 import * as THREE from 'three'
 import { rand } from './util.js'
-import { createEbidori, EBIDORI_HEIGHT, EBIDORI_RING } from '../my-3d-parts/parts/ebidori.js'
+import { createEbidoriInstances, EBIDORI_HEIGHT, EBIDORI_RING } from '../my-3d-parts/parts/ebidori.js'
 
 // ============================================================
 //  えびどり（my-3d-parts/parts/ebidori.js の浮き輪の鳥）を海に浮かべて、ゆっくり流す
 //  出る場所: 水深が MIN_DEPTH 以上の海。spawnDir があればそこから SPAWN_DIST の範囲、なければ星じゅうのランダムな所。向きはランダム
-//  形とマテリアルは 1 体ぶん作って写す（clone。ジオメトリとマテリアルは使い回す）
+//  全部をまとめて描く（createEbidoriInstances。InstancedMesh 2 つで、何匹でも描画 2 回）
 //  浮き方: 浮き輪の管の真ん中を海面の高さにそろえ、上下にゆらゆら・少し傾く（1 体ずつ揺れの拍子をずらす）
 //  流れ方: 前（くちばしの向き）へ SPEED で進み、向きは少しずつふらふら変える。前が浅瀬（水深 MIN_DEPTH 未満）なら向きを変えて止まる
 //  海面の高さは毎フレーム getSeaLevel で測る（潮で動くので。海面には BVH があるので軽い）。前の浅瀬は SHALLOW_CHECK ごとに見る（数が多いので）
@@ -44,7 +44,6 @@ export function createEbidoriFloaters({ scene, count = 3, height = 1.5, radius, 
   const sink = EBIDORI_RING.TUBE * k               // 浮き輪の底から管の真ん中まで (m)
   const depth = dir => getSeaLevel(dir) - getGround(dir)
   const floaters = []
-  const proto = createEbidori({ height })
 
   for (let i = 0; i < count; i++) {
     const dir = new THREE.Vector3()
@@ -63,18 +62,21 @@ export function createEbidoriFloaters({ scene, count = 3, height = 1.5, radius, 
       ok = depth(dir) >= MIN_DEPTH && !floaters.some(f => radius * f.dir.angleTo(dir) < MIN_GAP)
     }
     if (!ok) continue
-    const model = proto.clone()
-    model.name = 'えびどり'
-    scene.add(model)
-    floaters.push({ model, dir, fwd: tangent(new THREE.Vector3().randomDirection(), dir),
+    floaters.push({ dir, fwd: tangent(new THREE.Vector3().randomDirection(), dir),
       turn: rand([-1, 1]) * WANDER, seed: Math.random() * 10,
       check: Math.random() * SHALLOW_CHECK, blocked: false })
   }
 
+  const inst = createEbidoriInstances(floaters.length, { height })
+  inst.group.name = 'えびどり'
+  scene.add(inst.group)
+  const _o = new THREE.Object3D()
+
   let time = 0
   function update(dt) {
     time += dt
-    for (const f of floaters) {
+    for (let i = 0; i < floaters.length; i++) {
+      const f = floaters[i]
       // 向きをふらふら変える（曲がる速さをゆっくり入れ替える）
       f.turn += (Math.random() * 2 - 1) * WANDER * dt
       f.turn = Math.max(-WANDER, Math.min(WANDER, f.turn))
@@ -93,11 +95,14 @@ export function createEbidoriFloaters({ scene, count = 3, height = 1.5, radius, 
       // 置く：浮き輪の管の真ん中を海面に。上下にゆらゆら・少し傾く
       const s = time * 2 * Math.PI / BOB_PERIOD + f.seed
       const lift = BOB * height * Math.sin(s)
-      f.model.setRotationFromMatrix(_m.makeBasis(_side.crossVectors(f.dir, f.fwd), f.dir, f.fwd))
-      f.model.quaternion.multiply(_q.setFromAxisAngle(X, TILT * Math.sin(s * 0.7 + 1)))
-      f.model.quaternion.multiply(_q.setFromAxisAngle(Z, TILT * Math.sin(s * 0.9 + 2)))
-      f.model.position.copy(f.dir).multiplyScalar(getSeaLevel(f.dir) - sink + lift)
+      _o.setRotationFromMatrix(_m.makeBasis(_side.crossVectors(f.dir, f.fwd), f.dir, f.fwd))
+      _o.quaternion.multiply(_q.setFromAxisAngle(X, TILT * Math.sin(s * 0.7 + 1)))
+      _o.quaternion.multiply(_q.setFromAxisAngle(Z, TILT * Math.sin(s * 0.9 + 2)))
+      _o.position.copy(f.dir).multiplyScalar(getSeaLevel(f.dir) - sink + lift)
+      _o.updateMatrix()
+      inst.set(i, _o.matrix)
     }
+    inst.commit()
   }
 
   update(0)
