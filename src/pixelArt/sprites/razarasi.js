@@ -482,6 +482,8 @@ export default {
   swimSink: 0.45,   // 側面の絵の高さのこの割合だけ海面より下に沈める
   idleAnim: true,
   notes: noteBlue,   // 頭のあたりから青い ♪ をふわふわ飛ばす（floatNotes.js）
+  bgm: 'seaside',   // 近くで流す曲（sfx.js の MUSIC_TRACKS。のんびりした南の海のウクレレ）
+  bgmRadius: 40,   // sabちゃんがこの距離 (m) 以内にいるあいだ流す（15m 以内でいちばん大きい。main.js の BGM_FULL）
   notesScale: 1 / 3,   // ♪ は scale の 3 倍を戻して、ほかのキャラの ♪ と同じ大きさにする
   cx: 19,
   drawnSide: 'right',

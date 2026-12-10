@@ -11,7 +11,7 @@
 //  kanGive():     ドット絵のキャラに缶をあげたとき（コトッ → ピロン）
 //  setMoving(k): sabちゃんが動いている強さ（0〜1）を毎フレーム渡す。動いている間「フォン…フォン…」と鳴らす
 //  setAmbience({ wind, wave, water }): 環境音の大きさ（0〜1）を毎フレーム渡す。風（いつも小さくサー…と数秒おきに少しふくらむ）と波（海の近くでこもったゴー…がゆっくりふくらんだりしぼんだりする）。water（カメラが水中）なら風・波を消してフォーンをこもらせる。silent（俯瞰中）なら風・波を消す
-//  setMusic(name, k): BGM の曲ごとの大きさ（0〜1）を毎フレーム渡す。ドット絵のキャラの近くで流す（ambient: Abi・ゆっくり重なる和音とベル / light: Rifta・軽い分散和音）
+//  setMusic(name, k): BGM の曲ごとの大きさ（0〜1）を毎フレーム渡す。ドット絵のキャラの近くで流す（ambient: Abi・ゆっくり重なる和音とベル / light: Rifta・軽い分散和音 / seaside: razarasi・のんびりした南の海のウクレレ）
 //  initSoundButton(btn): HUD の歯車の横のスピーカーを、音のオン・オフの切り替えにする（開いたときはいつも消えていて、押すと鳴りはじめる。選んだほうは残さない）
 // ============================================================
 
@@ -291,6 +291,7 @@ export function setAmbience({ wind = 0, wave = 0, water = false, silent = false 
 // 聞こえないあいだは新しい音を作らず、また聞こえはじめたら曲の頭から鳴らす
 //   ambient（Abi）: パッド（三角波を 2 本ずつ少しずらして重ね、こもらせた和音）を 8 秒ごとに重ねながら入れ替え、ペンタトニックのベルをときどき 1 つディレイで残す
 //   light（Rifta）: 50 BPM（8 分音符 0.6 秒）。木琴の分散和音・柔らかいベース・柔らかいハイハット、ときどき高い木琴のメロディ
+//   seaside（razarasi）: 56 BPM のハネたリズム。ウクレレのかき鳴らし・柔らかいベース・シェイカー、ときどきスチールギターのように揺れながらすべり上がるメロディ。響きは薄くしてカラッと
 const MUSIC_TAU = 0.3       // 大きさを寄せる速さ（時定数 s）
 const hz = n => 440 * 2 ** ((n - 69) / 12)   // MIDI の音番号 → Hz
 const musics = {}   // 曲の名前 → { level, next, ...曲ごとのもの }
@@ -339,6 +340,54 @@ function mallet(at, f, peak, out, dur = 0.8) {
   tone({ at, f0: f, dur, peak, attack: MALLET_ATTACK, out })
   tone({ at, f0: f * 3, dur: 0.07, peak: peak * 0.12 * soft, attack: 0.008, out })
   noise({ at, freq: Math.min(f * 2, 1500), q: 1, dur: 0.03, peak: peak * 0.1 * soft, attack: 0.008, type: 'lowpass', out })
+}
+
+// seaside（razarasi）
+const SEASIDE_VOL = 0.75
+const SEASIDE_BEAT = 60 / 56   // 1 拍 (s)。56 BPM
+const SEASIDE_SWING = 0.62     // 裏の 8 分音符を拍のこの位置に遅らせてハネさせる（0.5 でまっすぐ）
+// F → B♭ → G7 → C7（F メジャー。ハワイアンでおなじみの進行）を 1 小節（4 拍）ずつ。bass: ベースの根音と 5 度 / uke: ウクレレの 4 音（低い順）
+const SEASIDE_CHORDS = [
+  { bass: [41, 48], uke: [60, 65, 69, 72] },
+  { bass: [46, 41], uke: [62, 65, 70, 74] },
+  { bass: [43, 50], uke: [62, 65, 67, 71] },
+  { bass: [48, 43], uke: [60, 64, 67, 70] },
+]
+// ウクレレのかき鳴らし（8 分音符ごと。0: 休み / 1: 下ろす / -1: 上げる（小さく・上の 3 弦だけ））
+const SEASIDE_STRUM = [1, 0, 1, -1, 0, -1, 1, -1]
+const SEASIDE_SLIDE_CHANCE = 0.45   // 小節の頭でメロディを鳴らす割合
+const SEASIDE_SLIDE = [[77, 81, 84], [77, 82, 86], [79, 83, 86], [79, 84, 88]]   // 和音ごとのメロディの音（和音の音を高いほうで）
+
+// はじいた弦の 1 音: のこぎり波を、高い成分がすぐ消えるローパスに通す（はじいた瞬間だけ明るく、すぐ丸くなる）
+function pluck(at, f, peak, out, dur = 0.9) {
+  const t0 = ctx.currentTime + at
+  const o = ctx.createOscillator(); o.type = 'sawtooth'; o.frequency.value = f
+  const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.Q.value = 0.7
+  lp.frequency.setValueAtTime(Math.min(f * 7, 6000), t0)
+  lp.frequency.exponentialRampToValueAtTime(f * 1.5, t0 + 0.18)
+  o.connect(lp).connect(envelope(t0, peak, 0.006, dur, out))
+  o.start(t0); o.stop(t0 + dur + 0.02)
+}
+// スチールギターのような 1 音: 1 音下からすべり上がり、少し遅れてビブラートがかかる、長くのびる柔らかい音
+function slide(at, f, peak, out, dur = 2.4) {
+  const t0 = ctx.currentTime + at
+  const o = ctx.createOscillator(); o.type = 'triangle'
+  o.frequency.setValueAtTime(f * 2 ** (-2 / 12), t0)
+  o.frequency.exponentialRampToValueAtTime(f, t0 + 0.22)
+  const lfo = ctx.createOscillator(); lfo.frequency.value = 5
+  const depth = ctx.createGain()
+  depth.gain.setValueAtTime(0, t0)
+  depth.gain.linearRampToValueAtTime(f * 0.012, t0 + 0.8)
+  lfo.connect(depth).connect(o.frequency)
+  const g = ctx.createGain()
+  g.gain.setValueAtTime(0.0001, t0)
+  g.gain.exponentialRampToValueAtTime(peak, t0 + 0.08)
+  g.gain.setValueAtTime(peak, t0 + dur * 0.4)
+  g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur)
+  g.connect(out)
+  o.connect(g)
+  o.start(t0); o.stop(t0 + dur + 0.02)
+  lfo.start(t0); lfo.stop(t0 + dur + 0.02)
 }
 
 const MUSIC_TRACKS = {
@@ -418,6 +467,42 @@ const MUSIC_TRACKS = {
         }
         m.step = (m.step + 1) % (8 * LIGHT_CHORDS.length)
         m.next += LIGHT_STEP
+      }
+    },
+  },
+  seaside: {
+    vol: SEASIDE_VOL,
+    start(m) {
+      m.soft = ctx.createBiquadFilter(); m.soft.type = 'lowpass'; m.soft.frequency.value = 3200; m.soft.Q.value = 0.5
+      m.soft.connect(m.level)
+      m.lead = echoBus(m.soft, SEASIDE_BEAT * 0.75, 0.15, 2000)   // メロディだけ薄くディレイ（ほかは響かせずカラッと）
+      m.step = 0
+    },
+    reset(m) { m.step = 0 },
+    // m.next: 次の拍の頭の時刻（裏の 8 分音符は SEASIDE_SWING だけ遅らせる）。少し先（0.2 秒）まで予約しておく
+    schedule(m, now) {
+      if (m.next < now) m.next = now + 0.05
+      while (m.next < now + 0.2) {
+        const eighth = m.step % 8, chord = SEASIDE_CHORDS[Math.floor(m.step / 8) % SEASIDE_CHORDS.length]
+        const at = m.next - now
+        // ウクレレ: 下ろすときは低い弦から、上げるときは高い弦から少しずつずらして鳴らす
+        const s = SEASIDE_STRUM[eighth]
+        if (s) {
+          const strings = s > 0 ? chord.uke : chord.uke.slice(1).reverse()
+          strings.forEach((n, i) => pluck(at + i * 0.018, hz(n), s > 0 ? 0.022 : 0.013, m.soft))
+        }
+        // ベース（1 拍目に根音、3 拍目に 5 度。丸く、のびやかに）
+        if (eighth === 0 || eighth === 4) tone({ at, f0: hz(chord.bass[eighth ? 1 : 0]), dur: 1.4, peak: 0.06, attack: 0.02, out: m.level })
+        // シェイカー（裏拍にごく小さく、シャッ）
+        if (eighth % 2 === 1) noise({ at, freq: 6000, q: 0.8, dur: 0.12, peak: 0.005, attack: 0.02, type: 'bandpass', out: m.soft })
+        // ときどきメロディ（小節の頭と 3 拍目）
+        if ((eighth === 0 || eighth === 4) && Math.random() < SEASIDE_SLIDE_CHANCE) {
+          const notes = SEASIDE_SLIDE[Math.floor(m.step / 8) % SEASIDE_SLIDE.length]
+          slide(at, hz(notes[Math.floor(Math.random() * notes.length)]), 0.03, m.lead)
+        }
+        m.step = (m.step + 1) % (8 * SEASIDE_CHORDS.length)
+        // 表 → 裏は SEASIDE_SWING 拍、裏 → 次の表は残り
+        m.next += SEASIDE_BEAT * (eighth % 2 === 0 ? SEASIDE_SWING : 1 - SEASIDE_SWING)
       }
     },
   },
