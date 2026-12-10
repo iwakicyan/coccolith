@@ -29,6 +29,7 @@ import { createFloatNotes } from './floatNotes.js'
 //    home / homeRadius: 出る場所の名前（createPixelSpriteWalkers に渡す homes）とその半径 (m)。その内側に出て、外へ出そうになったら中へ向きを変える
 //    bgm / bgmRadius: sabちゃんがキャラからこの距離 (m) 以内にいるあいだ、bgm の名前の曲を流す（main.js が使う。sfx.js の setMusic・MUSIC_TRACKS）
 //    notes: ♪ の絵（コマ）。あれば頭のあたりから ♪ をふわふわ飛ばす（floatNotes.js。大きさはドットの大きさを絵と同じにする）
+//    notesScale: ♪ の大きさにかける倍率（なければ 1。scale で大きくした絵の ♪ をほかのキャラの ♪ の大きさに戻すときなど）
 //    idleAnim: true なら立ち止まっているあいだも walk のコマを回す（sit は使わない）
 //    shadow: { w, l, dz, sides } があれば足元に擬似的な影（ダークグレーの多角形の板。blobShadow.js）を置く。幅・前後の長さ・前へずらす量 (m)・角の数（なければ 8）
 //  側面: 板は縦軸まわりだけ回って常にカメラの方を向く。オブジェクトの前の向きとカメラのいる方向の角度を 45°（4 方向なら 90°）ごとに区切って絵を選ぶ
@@ -369,7 +370,7 @@ export function createPixelSpriteWalkers({ scene, art, count, dot, speed, radius
     scene.add(sprite.group)
     // ground0: 前に測った地点の高さ / ground1: PROBE_STEP 先の高さ（null ならまだ測っていない） / travel: ground0 の地点から歩いた距離 (m)
     // bobPhase: 浮き沈みの位相（0 で沈みきり。立ち止まったら 1 回ぶん浮き沈みし終えたところで止める）
-    const notes = art.notes ? createFloatNotes({ scene, frame: art.notes, size: art.notes.height * dot }) : null
+    const notes = art.notes ? createFloatNotes({ scene, frame: art.notes, size: art.notes.height * dot * (art.notesScale ?? 1) }) : null
     walkers.push({ sprite, notes, dir, fwd, ground, ground0: ground, ground1: null, travel: 0, turn: 0, turnTarget: 0, walking: false, timer: rand(STOP_TIME), step: 0, anim: Math.random() * 3, paddle: 0, bobPhase: 0, onCarrier: null, follow: null })
   }
 

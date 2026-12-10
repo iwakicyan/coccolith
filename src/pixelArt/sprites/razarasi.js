@@ -482,6 +482,7 @@ export default {
   swimSink: 0.45,   // 側面の絵の高さのこの割合だけ海面より下に沈める
   idleAnim: true,
   notes: noteBlue,   // 頭のあたりから青い ♪ をふわふわ飛ばす（floatNotes.js）
+  notesScale: 1 / 3,   // ♪ は scale の 3 倍を戻して、ほかのキャラの ♪ と同じ大きさにする
   cx: 19,
   drawnSide: 'right',
   poses: {
