@@ -2,6 +2,8 @@
 //  操作設定 — HUD 3行目の歯車ボタンで開くパネル
 //  ハンドル（右ジョイスティック）の上下・左右の向きを、視点ごとに反転できる
 //  初期状態はどの視点も「倒した方向にあるものが見えるようになる」向き。設定は localStorage に残す
+//  移動のしかた: 「スイッチON」= 直進ボタンも出す /「スワイプのみ」= 外で後ろからの視点のとき直進ボタンを隠す
+//    （地面をつかむスワイプ swipeWalk.js が効くのはその場面だけなので、室内・主観・俯瞰ではボタンを出したままにする）
 //  文言は i18n.js。言語が変わったら relabel に登録した書き直しをまとめて呼ぶ
 // ============================================================
 
@@ -11,6 +13,7 @@ import { t, LANGS, getLang, setLang, onLangChange } from './i18n.js'
 const STORAGE_KEY = 'coccolith.handleInvert'
 const SPEED_KEY   = 'coccolith.moveSpeed'
 const OUTVIEW_KEY = 'coccolith.outdoorFp'
+const MOVEMODE_KEY = 'coccolith.swipeOnly'
 // 移動速度の倍率の段。0.5〜1 と 1〜2 をそれぞれ 3 等分する（全部で 6 刻み・7 か所）
 const SPEED_STEPS = [0.5, 2/3, 5/6, 1, 4/3, 5/3, 2]
 
@@ -33,6 +36,8 @@ export const handleInvert = Object.fromEntries(VIEWS.map(v => [v.id, { x: false,
 export const moveSpeed = { k: 1 }
 // 屋外の視点（fp = true で主観、false で sabちゃんの後ろから）。main.js が毎フレーム読む
 export const outdoorView = { fp: false }
+// 移動のしかた（swipeOnly = true で、外で後ろからの視点のとき直進ボタンを隠す）
+export const moveMode = { swipeOnly: false }
 let lastScene = { overview: false, interior: false }
 
 function load() {
@@ -50,12 +55,16 @@ function load() {
   try {
     outdoorView.fp = localStorage.getItem(OUTVIEW_KEY) === '1'
   } catch { /* 読めなければ後ろからのまま */ }
+  try {
+    moveMode.swipeOnly = localStorage.getItem(MOVEMODE_KEY) === '1'
+  } catch { /* 読めなければスイッチONのまま */ }
 }
 function save() {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(handleInvert))
     localStorage.setItem(SPEED_KEY, String(moveSpeed.k))
     localStorage.setItem(OUTVIEW_KEY, outdoorView.fp ? '1' : '0')
+    localStorage.setItem(MOVEMODE_KEY, moveMode.swipeOnly ? '1' : '0')
   } catch { /* 保存できなくても今回は効く */ }
 }
 
@@ -177,6 +186,34 @@ export function initSettings(btn, panel, { onOutdoorView } = {}) {
   syncView()
   viewRow.append(...viewBtns)
 
+  // 移動のしかた（スイッチON / スワイプのみ から1つ選ぶ）
+  const moveTitle = document.createElement('div')
+  moveTitle.className = 'set-title'
+  relabel(() => { moveTitle.textContent = t('moveMode') })
+  const moveRow = document.createElement('div')
+  moveRow.className = 'set-row'
+  const moveBtns = [[false, 'moveSwitch'], [true, 'moveSwipeOnly']].map(([swipeOnly, key]) => {
+    const b = document.createElement('button')
+    b.className = 'set-speed'
+    relabel(() => {
+      b.textContent = t(key)
+      b.setAttribute('aria-label', t('moveModeTo', t(key)))
+    })
+    b.addEventListener('click', () => {
+      moveMode.swipeOnly = swipeOnly
+      syncMove(); save(); b.blur()
+      showSettingsFor(lastScene)
+    })
+    return b
+  })
+  const syncMove = () => moveBtns.forEach((b, i) => {
+    const on = (i === 1) === moveMode.swipeOnly
+    b.classList.toggle('on', on)
+    b.setAttribute('aria-pressed', on)
+  })
+  syncMove()
+  moveRow.append(...moveBtns)
+
   // ジャイロ（主観のとき端末の傾きで見回す）。iOS はここで押したときに許可を聞くので、開くたびに OFF から始める
   const gyroEls = []
   if (gyroSupported()) {
@@ -213,7 +250,7 @@ export function initSettings(btn, panel, { onOutdoorView } = {}) {
     gyroEls.push(gyroTitle, gyroRow)
   }
   onLangChange(() => relabels.forEach(fn => fn()))   // 最初の書き込みもここで
-  panel.append(langTitle, langRow, viewTitle, viewRow, ...gyroEls, title, ...rows, speedTitle, speedRow)
+  panel.append(langTitle, langRow, viewTitle, viewRow, moveTitle, moveRow, ...gyroEls, title, ...rows, speedTitle, speedRow)
 
   const setOpen = open => {
     panel.classList.toggle('open', open)
@@ -237,4 +274,6 @@ export function showSettingsFor({ overview, interior }) {
     if (rowOf[v.id]) rowOf[v.id].hidden = !on
   }
   for (const el of outdoorViewEls) el.hidden = !!interior
+  // スワイプのみのとき、スワイプが効く場面（外で後ろからの視点）だけ直進ボタンを隠す（index.html の body.hide-drive）
+  document.body.classList.toggle('hide-drive', moveMode.swipeOnly && !interior && !overview && !outdoorView.fp)
 }
