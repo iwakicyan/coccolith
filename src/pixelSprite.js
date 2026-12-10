@@ -24,6 +24,7 @@ import { createFloatNotes } from './floatNotes.js'
 //    sea: true なら海にだけ出て、陸に上がらない（前が浅瀬なら向きを変える）。いつも海面から swimSink だけ沈めて浮かべ、ポーズは walk のまま
 //         缶はもらわない（陸の sabちゃんについていけないので）。天面の板は海面のすぐ上に置く
 //    nearSea: sea のとき、count のうちこの数をスポーン地点から 20〜80m の海に出す（見た目の確認用。なければ 0）
+//    day: true なら星の x プラス側（昼側。kani.js と同じ）にだけ出て、昼側から出そうになったら（向きの x が DAY_X より小さい）x プラスのほうへ向きを変える
 //    migrate: 集まる先の名前（'gojunoto' など）。時刻によってそこへ集まって散らばる（createPixelSpriteWalkers に渡す migrations。migration.js）
 //    near: true なら見た目の確認用にスポーン地点の近くに出す
 //    home / homeRadius: 出る場所の名前（createPixelSpriteWalkers に渡す homes）とその半径 (m)。その内側に出て、外へ出そうになったら中へ向きを変える
@@ -259,6 +260,8 @@ const NEAR_SPREAD = THREE.MathUtils.degToRad(60)   // near の絵をスポーン
 const SEA_DEPTH   = 0.8   // sea の絵: 水深がこれより深い所に出す (m)
 const SEA_TURN_DEPTH = 0.5   // sea の絵: 前の水深がこれより浅ければ向きを変える (m)
 const SEA_NEAR    = [20, 80]   // nearSea の絵をスポーン地点から離す距離 (m)
+const DAY_X       = 0.15   // day の絵: 向き（星の中心から。長さ 1）の x がこれより大きい所にいる（kani.js と同じ）
+const PLUS_X      = new THREE.Vector3(1, 0, 0)
 
 const _right = new THREE.Vector3()
 const _axis  = new THREE.Vector3()
@@ -304,6 +307,7 @@ export function createPixelSpriteWalkers({ scene, art, count, dot, speed, radius
   const isWater = g => !art.anywhere && g < waterLevel
   const sea = !!art.sea   // 海にだけ出て浮かぶ
   const deep = (dir, g, depth) => getSeaLevel(dir) - g > depth
+  const day = !!art.day   // 昼側にだけいる
   const swims = !!sheet.looks.swim   // 海に入って泳ぐ
   const swimSink = (art.swimSink ?? 0.35) * body
   const restPose = sheet.looks.sit ? 'sit' : 'walk'
@@ -329,7 +333,7 @@ export function createPixelSpriteWalkers({ scene, art, count, dot, speed, radius
           dir.copy(spawn.dir).applyAxisAngle(_axis, rand(SEA_NEAR) / radius).normalize()
         } else dir.randomDirection()
         ground = getGround(dir)
-        if (deep(dir, ground, SEA_DEPTH)) break
+        if (deep(dir, ground, SEA_DEPTH) && (!day || dir.x > DAY_X + 0.1)) break
       }
     } else if (home) {
       // home から homeR の内側（面積が一様になるよう半径は √ で引く）。海なら引き直す
@@ -439,6 +443,7 @@ export function createPixelSpriteWalkers({ scene, art, count, dot, speed, radius
           // home から homeR より外では home の方へ向きを変える
           if (radius * w.dir.angleTo(home) > homeR) turnToward(w.dir, w.fwd, tangentTo(w.dir, home, _to), WATCH_TURN * dt)
         } else if (mig) mig.steer(w.dir, w.fwd, dt)   // 時間帯によって集まる先へ寄せる・離す
+        if (day && w.dir.x < DAY_X) turnToward(w.dir, w.fwd, tangentTo(w.dir, PLUS_X, _to), WATCH_TURN * dt)   // 夜側へ出そうなら昼側へ
 
         // PROBE_STEP 先の地面を測る。海なら進まずに後ろ寄りへ向きを変える（次のフレームで向きを変えた先を測り直す）
         _axis.crossVectors(w.dir, w.fwd).normalize()
