@@ -291,7 +291,7 @@ export function setAmbience({ wind = 0, wave = 0, water = false, silent = false 
 // 聞こえないあいだは新しい音を作らず、また聞こえはじめたら曲の頭から鳴らす
 //   ambient（Abi）: パッド（三角波を 2 本ずつ少しずらして重ね、こもらせた和音）を 8 秒ごとに重ねながら入れ替え、ペンタトニックのベルをときどき 1 つディレイで残す
 //   light（Rifta）: 50 BPM（8 分音符 0.6 秒）。木琴の分散和音・柔らかいベース・柔らかいハイハット、ときどき高い木琴のメロディ
-//   seaside（razarasi）: 56 BPM のハネたリズム。ウクレレのかき鳴らし・ボンゴ・シェイカー。響きはつけずにカラッと
+//   seaside（razarasi）: 52 BPM のハネたリズム。ウクレレのかき鳴らし・ボンゴ・シェイカー。響きはつけずにカラッと
 const MUSIC_TAU = 0.3       // 大きさを寄せる速さ（時定数 s）
 const hz = n => 440 * 2 ** ((n - 69) / 12)   // MIDI の音番号 → Hz
 const musics = {}   // 曲の名前 → { level, next, ...曲ごとのもの }
@@ -344,7 +344,7 @@ function mallet(at, f, peak, out, dur = 0.8) {
 
 // seaside（razarasi）
 const SEASIDE_VOL = 0.75
-const SEASIDE_BEAT = 60 / 56   // 1 拍 (s)。56 BPM
+const SEASIDE_BEAT = 60 / 52   // 1 拍 (s)。52 BPM
 const SEASIDE_SWING = 0.62     // 裏の 8 分音符を拍のこの位置に遅らせてハネさせる（0.5 でまっすぐ）
 // F → B♭ → G7 → C7（F メジャー。ハワイアンでおなじみの進行）を 1 小節（4 拍）ずつ。ウクレレの 4 音（低い順）
 const SEASIDE_CHORDS = [
@@ -363,7 +363,8 @@ const SEASIDE_STRUM = [
 ]
 const SEASIDE_UP_SKIP = 0.3   // 上げるかき鳴らしをこの割合だけ抜く（毎回同じに聞こえないように）
 // ボンゴ（8 分音符ごと。0: 休み / 1: 低いほう / 2: 高いほう）と、それぞれの高さ (Hz)
-const SEASIDE_BONGO = [1, 0, 0, 2, 1, 0, 2, 0]
+//   低いほうは表拍で毎拍ポン、高いほうは 2 拍目と 4 拍目の裏
+const SEASIDE_BONGO = [1, 0, 1, 2, 1, 0, 1, 2]
 const SEASIDE_BONGO_HZ = [0, 290, 420]
 
 // ボンゴの 1 打: 高いところから一瞬で下がる短い丸い音に、皮をたたくパチッを重ねる（ポコッ）
