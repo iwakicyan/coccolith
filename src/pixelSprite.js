@@ -24,6 +24,8 @@ import { createFloatNotes } from './floatNotes.js'
 //    sea: true なら海にだけ出て、陸に上がらない（前が浅瀬なら向きを変える）。いつも海面から swimSink だけ沈めて浮かべ、ポーズは walk のまま
 //         缶はもらわない（陸の sabちゃんについていけないので）。天面の板は海面のすぐ上に置く
 //    nearSea: sea のとき、count のうちこの数をスポーン地点から 20〜80m の海に出す（見た目の確認用。なければ 0）
+//    topEnds: 正面・背面から見ているとき、天面に切り替える見下ろす角度（度。[入る, 戻る]）。なければ側面と同じ TOP_ENTER・TOP_LEAVE
+//             寝そべった形のように、正面・背面の絵が見下ろすと早めに不自然になる絵に使う。正面・背面はカメラの向きが前後からそれぞれ 22.5° 以内（8 方向）
 //    day: true なら星の x プラス側（昼側。kani.js と同じ）にだけ出て、昼側から出そうになったら（向きの x が DAY_X より小さい）x プラスのほうへ向きを変える
 //    migrate: 集まる先の名前（'gojunoto' など）。時刻によってそこへ集まって散らばる（createPixelSpriteWalkers に渡す migrations。migration.js）
 //    near: true なら見た目の確認用にスポーン地点の近くに出す
@@ -140,7 +142,8 @@ function buildSheet(art) {
     map: tex, emissiveMap: tex, emissive: 0xffffff, emissiveIntensity: SELF_LIGHT, alphaTest: 0.5, side: THREE.DoubleSide,
   })
   return {
-    mat, looks, flying, aspect: cw / ch, footFrac: flying ? 0.5 : (ch - 1 - foot) / ch, cellHeight: ch,
+    mat, looks, flying, aspect: cw / ch,
+    topEnds: art.topEnds ? art.topEnds.map(d => THREE.MathUtils.degToRad(d)) : null, footFrac: flying ? 0.5 : (ch - 1 - foot) / ch, cellHeight: ch,
     bodyFrac: flying ? 1 : (foot - head + 1) / ch,
     sectorAngle: 2 * Math.PI / dirs, sectorView: dirs === 8 ? SECTOR_VIEW_8 : dirs === 6 ? SECTOR_VIEW_6 : SECTOR_VIEW_4,
   }
@@ -207,7 +210,9 @@ function createSprite(sheet, height, topLift) {
     const elev = Math.atan2(_cam.y - topLift, Math.hypot(_cam.x, _cam.z))
 
     // 天面・真下の板に出すか（flat: 'top' / 'bottom' / null）
-    const [enter, leave] = sheet.flying ? [FLY_FLAT_ENTER, FLY_FLAT_LEAVE] : [TOP_ENTER, TOP_LEAVE]
+    //   topEnds があれば、正面・背面から見ているときは別の角度で（前後からの向きは yaw そのもので見る）
+    const ends = sheet.topEnds && (Math.abs(yaw) < sheet.sectorAngle / 2 || Math.abs(yaw) > Math.PI - sheet.sectorAngle / 2)
+    const [enter, leave] = sheet.flying ? [FLY_FLAT_ENTER, FLY_FLAT_LEAVE] : ends ? sheet.topEnds : [TOP_ENTER, TOP_LEAVE]
     const up   = elev > (flat === 'top' ? leave : enter)
     const down = sheet.flying && elev < -(flat === 'bottom' ? leave : enter)
     flat = up ? 'top' : down ? 'bottom' : null
