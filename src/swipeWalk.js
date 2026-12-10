@@ -6,13 +6,15 @@ import * as THREE from 'three'
 //    進む量は指の縦の動き × 1px あたりの距離。1px あたりの距離は、画面の下のほうでは指の下の地面がそのままついてくる量
 //    （足元の近くの地面の見え方から測る）で、上へ行くほど鈍くなり、上端（JUMP ボタンの下）では TOP_K 倍
 //  離したときの指の速さで少しすべって止まる
+//  上から下へなでて、画面のかなり下（HOLD_Y より下）で指を離さずにいると、そのまま歩く速さで直進し続ける（HOLD_RAMP 秒かけて速くなる）
 //
-//  createSwipeWalk({ canvas, camera, enabled, getFrame, getTopY, onTap, maxGlide })
+//  createSwipeWalk({ canvas, camera, enabled, getFrame, getTopY, onTap, maxGlide, holdSpeed })
 //    enabled(): つかめる場面か（外・後ろからの視点で、切り替え中でないなど）
 //    getFrame(): { fwd, groundR } … 進む向き（ワールド、接平面上の単位ベクトル）と、足元の地面の半径（星の中心から m）
 //    getTopY(): 鈍さのいちばん上の高さ（px。JUMP ボタンの下端）。ここより上も同じ鈍さ
 //    onTap(e): 左右 1/3 で押して、ほとんど動かさずに離したとき（ふつうのタップとして扱う）
 //    maxGlide(): 離したあとすべる速さの上限 (m/s)
+//    holdSpeed(): 下で触りっぱなしのとき直進する速さ (m/s)
 //  down(e): canvas の pointerdown で最初に呼ぶ。true ならスワイプの候補として受け取った（ほかのタップ処理はしない）
 //  take(dt): 毎フレーム呼ぶ。このフレームで進む距離 (m。負なら下がる) を返す
 // ============================================================
@@ -21,6 +23,8 @@ const START_PX   = 10      // これだけ動いたらスワイプ（それま�
 const FAR        = 40      // (m) 地面の遠さを測るときの上限（地平線より上はここに張りつく）
 const REF_Y      = 0.85    // 指の速さに合わせる高さ（画面の高さに対する割合。sabちゃんより少し下の地面）
 const TOP_K      = 0.25    // 上端での鈍さ（下のほうの何倍の速さで進むか）
+const HOLD_Y     = 0.85    // 指がこれより下（画面の高さに対する割合）で触りっぱなしなら直進し続ける
+const HOLD_RAMP  = 0.3     // (s) 直進し続けるときの速さが上がりきるまで
 const GLIDE_TAU  = 0.18    // (s) 離したあとのすべりが弱まる速さ（0.5 秒ほどで止まる）
 const GLIDE_MIN  = 0.05    // (m/s) これより遅くなったら止める
 const VEL_WINDOW = 100     // (ms) 離す直前のこの間の動きから速さを測る
@@ -30,10 +34,11 @@ const _ray = new THREE.Raycaster()
 const _ndc = new THREE.Vector2()
 const _h = new THREE.Vector3()
 
-export function createSwipeWalk({ canvas, camera, enabled, getFrame, getTopY, onTap, maxGlide }) {
+export function createSwipeWalk({ canvas, camera, enabled, getFrame, getTopY, onTap, maxGlide, holdSpeed }) {
   let id = null, moved = false
   let x0 = 0, y0 = 0, lastX = 0, lastY = 0
   let pending = 0, glide = 0
+  let holdT = 0               // 下で触りっぱなしにしている時間 (s)
   let total = 0               // このスワイプで進んだ合計 (m)。速さを測る用
   const samples = []          // [{ t, total }]
 
@@ -120,6 +125,11 @@ export function createSwipeWalk({ canvas, camera, enabled, getFrame, getTopY, on
     if (!enabled()) { pending = 0; glide = 0; return 0 }
     let out = pending
     pending = 0
+    // 上から下へなでて（このスワイプで前へ進んでいて）、指がかなり下にあるあいだは直進し続ける
+    if (id !== null && moved && total > 0 && lastY > window.innerHeight * HOLD_Y) {
+      holdT += dt
+      out += holdSpeed() * Math.min(1, holdT / HOLD_RAMP) * dt
+    } else holdT = 0
     if (glide !== 0) {
       out += glide * dt
       glide *= Math.exp(-dt / GLIDE_TAU)

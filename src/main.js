@@ -1035,6 +1035,7 @@ const swipeWalk = createSwipeWalk({
   getTopY: () => document.getElementById('jump-btn').getBoundingClientRect().bottom,
   onTap: e => handleTap(e),
   maxGlide: () => SPEED * moveSpeed.k * 1.5,
+  holdSpeed: () => SPEED * moveSpeed.k,   // ふつうに歩く速さ
 })
 let viewFadeOutT = null      // 切り替えてからの時間 (s)。黒から明るくなっている間だけ数える
 const viewCutEase = () => { const k = Math.min(viewCut.t / VIEW_CUT_TIME, 1); return k * k }   // だんだん速く
