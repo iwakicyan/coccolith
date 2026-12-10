@@ -20,7 +20,7 @@ import * as THREE from 'three'
 //    holdSpeed(): 下で触りっぱなしのとき直進する速さ (m/s)
 //  down(e): canvas の pointerdown で最初に呼ぶ。true ならスワイプの候補として受け取った（ほかのタップ処理はしない）
 //  take(dt): 毎フレーム呼ぶ。このフレームで進む距離 (m。負なら下がる) を返す
-//  takeTurn(): 毎フレーム呼ぶ。このフレームで曲がる角度 (rad。pDir まわりに回す向き。正で左、負で右) を返す
+//  takeTurn(dt): 毎フレーム呼ぶ。このフレームで曲がる角度 (rad。pDir まわりに回す向き。正で左、負で右) を返す
 // ============================================================
 
 const START_PX   = 10      // これだけ動いたらスワイプ（それまではタップの候補）
@@ -31,6 +31,7 @@ const MAX_TURN   = THREE.MathUtils.degToRad(20)   // 斜めになでたときに
 const TURN_FULL  = Math.PI / 4   // なでる向きが真下からこれだけ傾くと MAX_TURN まで曲がる（45° 斜め）
 const TURN_START_Y = 0.5   // 曲がりを見はじめる高さ（画面の高さに対する割合）。指がここより下に来たところが起点
 const TURN_RAMP_PX = 150   // (px) 起点からこれだけ下りるあいだに、曲がりがゆるやかに最大まで効くようになる
+const TURN_TAU    = 0.18   // (s) 曲がる角度を目標へなめらかに寄せる速さ（指のぶれで向きがガタつかないように）
 const TURN_DEAD   = THREE.MathUtils.degToRad(8)   // 真下からこれ以内の傾きは曲げない（まっすぐ引いたつもりのぶれ）
 const HOLD_Y     = 0.85    // 指がこれより下（画面の高さに対する割合）で触りっぱなしなら直進し続ける
 const HOLD_RAMP  = 0.3     // (s) 直進し続けるときの速さが上がりきるまで
@@ -48,7 +49,7 @@ export function createSwipeWalk({ canvas, camera, enabled, getFrame, getTopY, on
   let x0 = 0, y0 = 0, lastX = 0, lastY = 0
   let pending = 0, glide = 0
   let holdT = 0               // 下で触りっぱなしにしている時間 (s)
-  let turnApplied = 0, turnPending = 0   // このスワイプで曲げた角度・まだ渡していない角度 (rad)
+  let turnTarget = 0, turnApplied = 0   // このスワイプで曲げたい角度（指から決まる）・実際に曲げた角度 (rad)。takeTurn で applied を target へ寄せる
   let turnAX = 0, turnAY = 0, turnAnchored = false   // 曲がりの起点（指が画面の真ん中より下に来たところ）
   let total = 0               // このスワイプで進んだ合計 (m)。速さを測る用
   const samples = []          // [{ t, total }]
@@ -90,7 +91,9 @@ export function createSwipeWalk({ canvas, camera, enabled, getFrame, getTopY, on
     const w = window.innerWidth
     if (e.clientX > w / 3 && e.clientX < w * 2 / 3) return false
     id = e.pointerId; moved = false
-    turnApplied = 0
+    // 前のスワイプで寄せきっていない分は、新しいスワイプの起点からの差として引き継ぐ（残りもなめらかに曲がりきる）
+    turnApplied -= turnTarget
+    turnTarget = 0
     turnAnchored = false
     x0 = lastX = e.clientX; y0 = lastY = e.clientY
     total = 0; samples.length = 0
@@ -126,8 +129,7 @@ export function createSwipeWalk({ canvas, camera, enabled, getFrame, getTopY, on
         const k = THREE.MathUtils.clamp((Math.abs(ang) - TURN_DEAD) / (TURN_FULL - TURN_DEAD), 0, 1) * Math.sign(ang)
         target = MAX_TURN * k * THREE.MathUtils.smoothstep(dy, 0, TURN_RAMP_PX)
       }
-      turnPending += target - turnApplied
-      turnApplied = target
+      turnTarget = target
     }
   })
 
@@ -166,10 +168,11 @@ export function createSwipeWalk({ canvas, camera, enabled, getFrame, getTopY, on
     return out
   }
 
-  function takeTurn() {
-    const out = enabled() ? turnPending : 0
-    turnPending = 0
-    return out
+  function takeTurn(dt) {
+    if (!enabled()) { turnApplied = turnTarget; return 0 }
+    const step = (turnTarget - turnApplied) * (1 - Math.exp(-dt / TURN_TAU))
+    turnApplied += step
+    return step
   }
 
   return { down, take, takeTurn }

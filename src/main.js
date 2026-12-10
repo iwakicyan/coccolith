@@ -2216,7 +2216,7 @@ function animate() {
     const turnIn = (keys['KeyQ'] ? 1 : 0) - (keys['KeyE'] ? 1 : 0) - joyYaw * invSign(backInv.x)
     const zSpd = 1 / camera.zoom   // 主観で寄っているときは回す速さを倍率で割る（後ろからは常に 1 倍）
     if (Math.abs(turnIn) > 0.01) { pFwd.applyAxisAngle(pDir, TURN_SPD * zSpd * dt * Math.max(-1, Math.min(1, turnIn))); pFwd.normalize() }
-    const swTurn = swipeWalk.takeTurn()   // 地面をつかむスワイプを斜めになでたときに曲がる（swipeWalk.js）
+    const swTurn = swipeWalk.takeTurn(dt)   // 地面をつかむスワイプを斜めになでたときに曲がる（swipeWalk.js）
     if (swTurn !== 0) { pFwd.applyAxisAngle(pDir, swTurn); pFwd.normalize() }
     if (outdoorView.fp) {
       pFwd.applyAxisAngle(pDir, gyroD.yaw)
