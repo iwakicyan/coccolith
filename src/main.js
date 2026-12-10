@@ -1768,9 +1768,9 @@ const awadamas = createAwadamaFloaters({
   makeCoin: r => createCoin({ renderer, radius: r }),   // コインをくわえた泡玉のコイン（半径はモデル単位のまま。泡玉ごと縮む）
 })
 
-// えびどり（my-3d-parts/parts/ebidori.js の浮き輪の鳥。ebidori.js）: 高さ 2.5m、星じゅうのランダムな海に 20 匹浮かべて、泳がせる
+// えびどり（my-3d-parts/parts/ebidori.js の浮き輪の鳥。ebidori.js）: 高さ 2.5m、星じゅうのランダムな海に 26 匹浮かべて、泳がせる
 const ebidoris = createEbidoriFloaters({
-  scene, count: 20, height: 2.5, radius: R_C,
+  scene, count: 26, height: 2.5, radius: R_C,
   getGround: groundAt,
   getSeaLevel: seaSurfaceHeight,
 })

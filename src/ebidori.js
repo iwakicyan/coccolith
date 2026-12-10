@@ -13,7 +13,6 @@ import { createEbidoriInstances, EBIDORI_HEIGHT, EBIDORI_RING } from '../my-3d-p
 
 const SPAWN_DIST = [20, 80]     // スポーン地点から出る場所までの距離 (m)
 const MIN_DEPTH  = 0.8          // 浮いていられる水深の下限 (m)
-const MIN_GAP    = 6            // ほかのえびどりと離す距離 (m)（出るときだけ）
 const SPEED      = 0.6          // 流れる速さ (m/s)
 const WANDER     = 0.15         // 向きのふらつき (rad/s)
 const TURN_AWAY  = 0.6          // 前が浅瀬のときに向きを変える速さ (rad/s)
@@ -51,7 +50,7 @@ export function createEbidoriFloaters({ scene, count = 3, height = 1.5, radius, 
     for (let n = 0; n < 200 && !ok; n++) {
       if (!spawnDir) {
         dir.randomDirection()
-        ok = depth(dir) >= MIN_DEPTH && !floaters.some(f => radius * f.dir.angleTo(dir) < MIN_GAP)
+        ok = depth(dir) >= MIN_DEPTH
         continue
       }
       _side.randomDirection().addScaledVector(spawnDir, -_side.dot(spawnDir)).normalize()
@@ -59,7 +58,7 @@ export function createEbidoriFloaters({ scene, count = 3, height = 1.5, radius, 
       const [r0, r1] = SPAWN_DIST
       const dist = Math.sqrt(r0 * r0 + Math.random() * (r1 * r1 - r0 * r0))
       dir.copy(spawnDir).applyAxisAngle(_axis, dist / radius).normalize()
-      ok = depth(dir) >= MIN_DEPTH && !floaters.some(f => radius * f.dir.angleTo(dir) < MIN_GAP)
+      ok = depth(dir) >= MIN_DEPTH
     }
     if (!ok) continue
     floaters.push({ dir, fwd: tangent(new THREE.Vector3().randomDirection(), dir),
