@@ -8,6 +8,8 @@
 //  各方向 2 コマを 1 秒ずつ。止まっていても動いていても同じ 2 コマを回す（idleAnim）
 //  横の絵は右側から見た絵（頭が画面の右）。どの絵も左から 19 列目が中心
 
+import noteBlue from '../effects/noteBlue.js'
+
 // razarasi正面1
 const walkFront1 = {
   "palette": {"0":null,"1":"#C46F45","2":"#EA8857","3":"#935739","4":"#C05454","5":"#EEECEC","6":"#353B41"},
@@ -479,6 +481,7 @@ export default {
   sea: true,
   swimSink: 0.45,   // 側面の絵の高さのこの割合だけ海面より下に沈める
   idleAnim: true,
+  notes: noteBlue,   // 頭のあたりから青い ♪ をふわふわ飛ばす（floatNotes.js）
   cx: 19,
   drawnSide: 'right',
   poses: {
