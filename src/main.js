@@ -39,6 +39,7 @@ import { createAwadamaFloaters } from './awadama.js'
 import { createCoin } from './coin.js'
 import { createWaterRipples } from './waterRipple.js'
 import { addOceanWaves } from './oceanWaves.js'
+import { createSwipeWalk } from './swipeWalk.js'
 import * as sfx from './sfx.js'
 import { createSparkleFountain } from './sparkleFountain.js'
 import { createKurage, createKurageWander } from './kurage.js'
@@ -313,6 +314,11 @@ function openGlowSpot(g) {
 }
 let tapUsed = false   // 今の押し下げでドア・光るもの・ライトを使ったか（使ったらズームの切り替えはしない）
 canvas.addEventListener('pointerdown', e => {
+  // 画面の左右 1/3 のタッチは、地面をつかんで進むスワイプかもしれないので、ここでは何もしない（離したときに動いていなければ handleTap。swipeWalk）
+  if (swipeWalk.down(e)) { tapUsed = true; return }
+  handleTap(e)
+})
+function handleTap(e) {
   let g
   tapUsed = true
   if (hitDoor(e)) useDoor()
@@ -323,7 +329,7 @@ canvas.addEventListener('pointerdown', e => {
   else if ((g = hitAwadama(e))) { awadamas.pop(g); sfx.bubblePop() }
   else if (throwCoinToWater(e)) { /* 水面にコインを投げ込んだ */ }
   else tapUsed = false
-})
+}
 canvas.addEventListener('pointermove', e => {
   if (e.pointerType === 'mouse') canvas.style.cursor = hitDoor(e) || (coinCount > 0 && hitCoinSpot(e)) || hitLightIcon(e) || hitAwadama(e) || hitWater(e) ? 'pointer' : ''
 })
@@ -1018,6 +1024,17 @@ const VIEW_CUT_ZOOM = 1.5    // 寄る倍率（今の倍率に掛ける）
 const VIEW_CUT_FADE = 0.2    // 切り替わる直前に黒へ溶ける時間 (s)
 const VIEW_CUT_FADE_OUT = 0.1   // 切り替えたあと黒から明るくなる時間 (s)
 let viewCut = null           // { toOverview, t, z0 }
+
+// --- 地面をつかんで進むスワイプ（swipeWalk.js） ---------------------
+// スマホで画面の左右 1/3 を上から下へなでると前へ進む（下から上なら下がる）。外で後ろからの視点のときだけ
+// 左右 1/3 のタップは、離したときに動いていなければふつうのタップ（handleTap）にする
+const swipeWalk = createSwipeWalk({
+  canvas, camera,
+  enabled: () => !interior && !overviewMode && !outdoorView.fp && !transitioning && !viewCut,
+  getFrame: () => ({ fwd: pFwd, groundR: getGroundHeight(pDir) - 1 }),
+  onTap: e => handleTap(e),
+  maxGlide: () => SPEED * moveSpeed.k * 1.5,
+})
 let viewFadeOutT = null      // 切り替えてからの時間 (s)。黒から明るくなっている間だけ数える
 const viewCutEase = () => { const k = Math.min(viewCut.t / VIEW_CUT_TIME, 1); return k * k }   // だんだん速く
 
@@ -2208,6 +2225,12 @@ function animate() {
     sabMoveIn = Math.min(1, Math.max(Math.abs(fbIn), Math.abs(lrIn)))
     if (Math.abs(lrIn) > 0.01) { pDir.applyAxisAngle(pFwd,   da * Math.max(-1, Math.min(1, lrIn))); pDir.normalize() }
     else if (rasenSteered) rasenHold()   // 左右に動かしていなければ、芯からの距離・板の中心線からの距離を変えずに進む
+    // 地面をつかんで進むスワイプ（swipeWalk.js）。指を動かした分そのまま進むので、螺旋階段でもゆっくりにしない
+    const swAdv = swipeWalk.take(dt)
+    if (swAdv !== 0) {
+      pDir.applyAxisAngle(axisWS, swAdv / R_C); pDir.normalize()
+      if (dt > 0) sabMoveIn = Math.max(sabMoveIn, Math.min(1, Math.abs(swAdv) / (SPEED * moveSpeed.k * dt)))
+    }
 
     resolveColliders()
     rasenKeepInside()

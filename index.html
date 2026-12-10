@@ -29,7 +29,7 @@
   <style>
     * { margin: 0; padding: 0; box-sizing: border-box; }
     body { background: #00000a; overflow: hidden; }
-    #c { display: block; width: 100vw; height: 100vh; }
+    #c { display: block; width: 100vw; height: 100vh; touch-action: none; }   /* 地面をつかむスワイプの途中でページがスクロール・ズームしないように */
     #hud {
       position: fixed; top: 14px; left: 16px;
       color: rgba(255,255,255,0.5); font: 11px monospace;
