@@ -6,7 +6,9 @@ import * as THREE from 'three'
 //    進む量は指の縦の動き × 1px あたりの距離。1px あたりの距離は、画面の下のほうでは指の下の地面がそのままついてくる量
 //    （足元の近くの地面の見え方から測る）で、上へ行くほど鈍くなり、上端（JUMP ボタンの下）では TOP_K 倍
 //  離したときの指の速さで少しすべって止まる
-//  なでる向きが斜めだと、地面を引き寄せた向きと逆へ曲がる（左下へ引くと右へ、右下へ引くと左へ。最大 MAX_TURN。押したところからの向きで決まり、まっすぐ下へ戻せば向きも戻る）
+//  なでる向きが斜めだと、地面を引き寄せた向きと逆へ曲がる（左下へ引くと右へ、右下へ引くと左へ。最大 MAX_TURN。まっすぐ下へ戻せば向きも戻る）
+//    上のほうでの指のぶれで直進がガタつかないよう、曲がりは指が画面の真ん中（TURN_START_Y）より下に来てから、
+//    そこを起点にした向きで決め、起点から TURN_RAMP_PX 下りるあいだにゆるやかに効かせる。真下から TURN_DEAD 以内の傾きは無視する
 //  上から下へなでて、画面のかなり下（HOLD_Y より下）で指を離さずにいると、そのまま歩く速さで直進し続ける（HOLD_RAMP 秒かけて速くなる）
 //
 //  createSwipeWalk({ canvas, camera, enabled, getFrame, getTopY, onTap, maxGlide, holdSpeed })
@@ -27,7 +29,9 @@ const REF_Y      = 0.85    // 指の速さに合わせる高さ（画面の高�
 const TOP_K      = 0.25    // 上端での鈍さ（下のほうの何倍の速さで進むか）
 const MAX_TURN   = THREE.MathUtils.degToRad(20)   // 斜めになでたときに曲がる角度の上限
 const TURN_FULL  = Math.PI / 4   // なでる向きが真下からこれだけ傾くと MAX_TURN まで曲がる（45° 斜め）
-const TURN_MIN_DY = 30     // (px) 押したところから下へこれだけ動くまでは曲げない（なで始めの横ぶれで曲がらないように）
+const TURN_START_Y = 0.5   // 曲がりを見はじめる高さ（画面の高さに対する割合）。指がここより下に来たところが起点
+const TURN_RAMP_PX = 150   // (px) 起点からこれだけ下りるあいだに、曲がりがゆるやかに最大まで効くようになる
+const TURN_DEAD   = THREE.MathUtils.degToRad(8)   // 真下からこれ以内の傾きは曲げない（まっすぐ引いたつもりのぶれ）
 const HOLD_Y     = 0.85    // 指がこれより下（画面の高さに対する割合）で触りっぱなしなら直進し続ける
 const HOLD_RAMP  = 0.3     // (s) 直進し続けるときの速さが上がりきるまで
 const GLIDE_TAU  = 0.18    // (s) 離したあとのすべりが弱まる速さ（0.5 秒ほどで止まる）
@@ -45,6 +49,7 @@ export function createSwipeWalk({ canvas, camera, enabled, getFrame, getTopY, on
   let pending = 0, glide = 0
   let holdT = 0               // 下で触りっぱなしにしている時間 (s)
   let turnApplied = 0, turnPending = 0   // このスワイプで曲げた角度・まだ渡していない角度 (rad)
+  let turnAX = 0, turnAY = 0, turnAnchored = false   // 曲がりの起点（指が画面の真ん中より下に来たところ）
   let total = 0               // このスワイプで進んだ合計 (m)。速さを測る用
   const samples = []          // [{ t, total }]
 
@@ -86,6 +91,7 @@ export function createSwipeWalk({ canvas, camera, enabled, getFrame, getTopY, on
     if (e.clientX > w / 3 && e.clientX < w * 2 / 3) return false
     id = e.pointerId; moved = false
     turnApplied = 0
+    turnAnchored = false
     x0 = lastX = e.clientX; y0 = lastY = e.clientY
     total = 0; samples.length = 0
     try { canvas.setPointerCapture(id) } catch {}   // 指がジョイスティックなどの上へ行っても追いかける
@@ -109,9 +115,17 @@ export function createSwipeWalk({ canvas, camera, enabled, getFrame, getTopY, on
     }
     lastX = e.clientX; lastY = e.clientY
     // 斜めになでたら曲がる。地面をつかんで引き寄せる感じなので、左下へ引くと右へ・右下へ引くと左へ（画面の右は pDir まわりの負の向き）
-    const dx = e.clientX - x0, dy = e.clientY - y0
-    if (dy > TURN_MIN_DY) {
-      const target = MAX_TURN * THREE.MathUtils.clamp(Math.atan2(dx, dy) / TURN_FULL, -1, 1)
+    if (!turnAnchored && e.clientY >= window.innerHeight * TURN_START_Y) {
+      turnAnchored = true; turnAX = e.clientX; turnAY = e.clientY
+    }
+    if (turnAnchored) {
+      const dx = e.clientX - turnAX, dy = e.clientY - turnAY
+      let target = 0
+      if (dy > 0) {
+        const ang = Math.atan2(dx, dy)
+        const k = THREE.MathUtils.clamp((Math.abs(ang) - TURN_DEAD) / (TURN_FULL - TURN_DEAD), 0, 1) * Math.sign(ang)
+        target = MAX_TURN * k * THREE.MathUtils.smoothstep(dy, 0, TURN_RAMP_PX)
+      }
       turnPending += target - turnApplied
       turnApplied = target
     }

@@ -2,7 +2,7 @@
 //  操作設定 — HUD 3行目の歯車ボタンで開くパネル
 //  ハンドル（右ジョイスティック）の上下・左右の向きを、視点ごとに反転できる
 //  初期状態はどの視点も「倒した方向にあるものが見えるようになる」向き。設定は localStorage に残す
-//  移動のしかた: 「スイッチON」= 直進ボタンも出す /「スワイプのみ」= 外で後ろからの視点のとき直進ボタンを隠す
+//  移動のしかた: 「スイッチON」= 直進ボタン・ハンドルも出す /「スワイプのみ」= 外で後ろからの視点のとき直進ボタンと右のハンドルを隠す
 //    （地面をつかむスワイプ swipeWalk.js が効くのはその場面だけなので、室内・主観・俯瞰ではボタンを出したままにする）
 //  文言は i18n.js。言語が変わったら relabel に登録した書き直しをまとめて呼ぶ
 // ============================================================
@@ -36,7 +36,7 @@ export const handleInvert = Object.fromEntries(VIEWS.map(v => [v.id, { x: false,
 export const moveSpeed = { k: 1 }
 // 屋外の視点（fp = true で主観、false で sabちゃんの後ろから）。main.js が毎フレーム読む
 export const outdoorView = { fp: false }
-// 移動のしかた（swipeOnly = true で、外で後ろからの視点のとき直進ボタンを隠す）
+// 移動のしかた（swipeOnly = true で、外で後ろからの視点のとき直進ボタンと右のハンドルを隠す）
 export const moveMode = { swipeOnly: false }
 let lastScene = { overview: false, interior: false }
 
@@ -274,6 +274,6 @@ export function showSettingsFor({ overview, interior }) {
     if (rowOf[v.id]) rowOf[v.id].hidden = !on
   }
   for (const el of outdoorViewEls) el.hidden = !!interior
-  // スワイプのみのとき、スワイプが効く場面（外で後ろからの視点）だけ直進ボタンを隠す（index.html の body.hide-drive）
+  // スワイプのみのとき、スワイプが効く場面（外で後ろからの視点）だけ直進ボタンと右のハンドルを隠す（index.html の body.hide-drive）
   document.body.classList.toggle('hide-drive', moveMode.swipeOnly && !interior && !overview && !outdoorView.fp)
 }

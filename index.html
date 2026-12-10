@@ -249,7 +249,7 @@
     #tab-btn.insab { background-image: url(/ui/insab.png); }   /* 室内の主観中: sabちゃん入りの視点に戻る */
     /* 自動撮影モード（?shot=1。shot.js）: 下のコントローラーと操作説明を隠し、HUD は残す */
     body.shot #drive-btn, body.shot #joy-right, body.shot #tab-btn { display: none; }
-    body.hide-drive #drive-btn { display: none; }   /* 操作設定の「スワイプのみ」で、外で後ろからの視点のとき（settings.js） */
+    body.hide-drive #drive-btn, body.hide-drive #joy-right { display: none; }   /* 操作設定の「スワイプのみ」で、外で後ろからの視点のとき（settings.js） */
     /* 主観ビューで SS館の絵に吸い付いたとき、額縁の左右に出す ‹ ›（隣の絵へ移る。位置は main.js が毎フレーム決める）。見た目は開発資料ビューアの ‹ › と同じ */
     .pic-arrow {
       position: fixed; z-index: 20; transform: translate(-50%, -50%);
