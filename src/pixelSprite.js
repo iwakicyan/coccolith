@@ -21,6 +21,9 @@ import { createFloatNotes } from './floatNotes.js'
 //    anywhere: true なら陸でも海でも出て、海に入っても向きを変えない（海底を歩く）
 //    poses に swim があれば、陸に出て、海に入っても向きを変えずに海面を泳ぐ（海の上では swim のポーズ。止まっていても水をかく）
 //    swimSink: 泳ぐとき、側面の絵の高さのこの割合だけ海面より下に沈める（なければ 0.35）
+//    sea: true なら海にだけ出て、陸に上がらない（前が浅瀬なら向きを変える）。いつも海面から swimSink だけ沈めて浮かべ、ポーズは walk のまま
+//         缶はもらわない（陸の sabちゃんについていけないので）。天面の板は海面のすぐ上に置く
+//    nearSea: sea のとき、count のうちこの数をスポーン地点から 20〜80m の海に出す（見た目の確認用。なければ 0）
 //    migrate: 集まる先の名前（'gojunoto' など）。時刻によってそこへ集まって散らばる（createPixelSpriteWalkers に渡す migrations。migration.js）
 //    near: true なら見た目の確認用にスポーン地点の近くに出す
 //    home / homeRadius: 出る場所の名前（createPixelSpriteWalkers に渡す homes）とその半径 (m)。その内側に出て、外へ出そうになったら中へ向きを変える
@@ -252,6 +255,9 @@ const PROBE_STEP  = 0.5
 const BOB_HZ      = 0.8   // 浮き沈みの速さ（1 秒に何回）
 const NEAR_DIST   = [4, 10]   // near の絵をスポーン地点から離す距離 (m)
 const NEAR_SPREAD = THREE.MathUtils.degToRad(60)   // near の絵をスポーンの正面から左右にこの角度までの範囲に出す
+const SEA_DEPTH   = 0.8   // sea の絵: 水深がこれより深い所に出す (m)
+const SEA_TURN_DEPTH = 0.5   // sea の絵: 前の水深がこれより浅ければ向きを変える (m)
+const SEA_NEAR    = [20, 80]   // nearSea の絵をスポーン地点から離す距離 (m)
 
 const _right = new THREE.Vector3()
 const _axis  = new THREE.Vector3()
@@ -295,6 +301,8 @@ export function createPixelSpriteWalkers({ scene, art, count, dot, speed, radius
   const sink = (art.sink ?? 0) * body
   const bob = (art.bob ?? 0) * body
   const isWater = g => !art.anywhere && g < waterLevel
+  const sea = !!art.sea   // 海にだけ出て浮かぶ
+  const deep = (dir, g, depth) => getSeaLevel(dir) - g > depth
   const swims = !!sheet.looks.swim   // 海に入って泳ぐ
   const swimSink = (art.swimSink ?? 0.35) * body
   const restPose = sheet.looks.sit ? 'sit' : 'walk'
@@ -307,10 +315,22 @@ export function createPixelSpriteWalkers({ scene, art, count, dot, speed, radius
 
   for (let i = 0; i < count; i++) {
     // 天面の板は地面から出ている部分のまん中あたりの高さに置く
-    const sprite = createSprite(sheet, height, sink ? sink + (body - sink) * 0.5 : height * 0.5)
+    const sprite = createSprite(sheet, height, sea ? swimSink + 0.05 * body : sink ? sink + (body - sink) * 0.5 : height * 0.5)
     const dir = new THREE.Vector3()
     let ground
-    if (home) {
+    if (sea) {
+      // 水深 SEA_DEPTH より深い海に当たるまで引き直す。はじめの nearSea 匹はスポーン地点から SEA_NEAR の距離で探す
+      const near = i < (art.nearSea ?? 0) && spawn
+      for (let n = 0; n < 500; n++) {
+        if (near && n < 300) {
+          _next.randomDirection()
+          _axis.crossVectors(spawn.dir, _next).normalize()
+          dir.copy(spawn.dir).applyAxisAngle(_axis, rand(SEA_NEAR) / radius).normalize()
+        } else dir.randomDirection()
+        ground = getGround(dir)
+        if (deep(dir, ground, SEA_DEPTH)) break
+      }
+    } else if (home) {
       // home から homeR の内側（面積が一様になるよう半径は √ で引く）。海なら引き直す
       for (let n = 0; n < 200; n++) {
         _next.randomDirection()
@@ -423,7 +443,7 @@ export function createPixelSpriteWalkers({ scene, art, count, dot, speed, radius
         _axis.crossVectors(w.dir, w.fwd).normalize()
         if (w.ground1 === null) {
           const ahead = getGround(_next.copy(w.dir).applyAxisAngle(_axis, PROBE_STEP / radius))
-          if (!swims && isWater(ahead)) w.fwd.applyAxisAngle(w.dir, Math.PI * (0.6 + Math.random() * 0.8))
+          if (sea ? !deep(_next, ahead, SEA_TURN_DEPTH) : !swims && isWater(ahead)) w.fwd.applyAxisAngle(w.dir, Math.PI * (0.6 + Math.random() * 0.8))
           else w.ground1 = ahead
         }
         // 前へ進み、高さは測った 2 地点のあいだをならす。測った地点まで来たら次を測る
@@ -441,7 +461,7 @@ export function createPixelSpriteWalkers({ scene, art, count, dot, speed, radius
         w.fwd.addScaledVector(w.dir, -w.fwd.dot(w.dir)).normalize()
       }
       // 動く台の近くでは、足元を毎フレーム測り直す（次に進むときは先の地面も測り直す）
-      if (carrier && !w.follow && carrier.near(w.dir)) {
+      if (carrier && !sea && !w.follow && carrier.near(w.dir)) {
         w.ground = w.ground0 = carrier.measure(w.dir)
         w.onCarrier = carrier.on
         w.ground1 = null
@@ -459,7 +479,8 @@ export function createPixelSpriteWalkers({ scene, art, count, dot, speed, radius
 
       // 泳ぐ: 海面より低い所では海面から swimSink だけ沈めて浮かべる（浅瀬では地面に足がつく）
       let base = w.ground - sink, wet = false
-      if (swims) {
+      if (sea) base = getSeaLevel(w.dir) - swimSink
+      else if (swims) {
         const sea = getSeaLevel(w.dir)
         wet = w.ground < sea
         base = Math.max(base, sea - swimSink)
@@ -483,6 +504,7 @@ export function createPixelSpriteWalkers({ scene, art, count, dot, speed, radius
 
   // dir（単位ベクトル）から maxDist (m) 以内で、まだついてきていないいちばん近いキャラ（なければ null）
   function nearest(dir, maxDist) {
+    if (sea) return null
     let best = null, bestD = maxDist
     for (const w of walkers) {
       if (w.follow) continue
@@ -493,6 +515,7 @@ export function createPixelSpriteWalkers({ scene, art, count, dot, speed, radius
   }
   // raycaster の当たる、dir から maxDist (m) 以内のまだついてきていないキャラ（いちばん手前。なければ null）
   function hit(raycaster, dir, maxDist) {
+    if (sea) return null
     let best = null, bestD = Infinity
     for (const w of walkers) {
       if (w.follow || radius * w.dir.angleTo(dir) > maxDist) continue
