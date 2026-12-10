@@ -291,7 +291,7 @@ export function setAmbience({ wind = 0, wave = 0, water = false, silent = false 
 // 聞こえないあいだは新しい音を作らず、また聞こえはじめたら曲の頭から鳴らす
 //   ambient（Abi）: パッド（三角波を 2 本ずつ少しずらして重ね、こもらせた和音）を 8 秒ごとに重ねながら入れ替え、ペンタトニックのベルをときどき 1 つディレイで残す
 //   light（Rifta）: 50 BPM（8 分音符 0.6 秒）。木琴の分散和音・柔らかいベース・柔らかいハイハット、ときどき高い木琴のメロディ
-//   seaside（razarasi）: 56 BPM のハネたリズム。ウクレレのかき鳴らし・柔らかいベース・シェイカー、ときどきスチールギターのように揺れながらすべり上がるメロディ。響きは薄くしてカラッと
+//   seaside（razarasi）: 56 BPM のハネたリズム。ウクレレのかき鳴らし・柔らかいベース・シェイカー。響きはつけずにカラッと
 const MUSIC_TAU = 0.3       // 大きさを寄せる速さ（時定数 s）
 const hz = n => 440 * 2 ** ((n - 69) / 12)   // MIDI の音番号 → Hz
 const musics = {}   // 曲の名前 → { level, next, ...曲ごとのもの }
@@ -355,8 +355,6 @@ const SEASIDE_CHORDS = [
 ]
 // ウクレレのかき鳴らし（8 分音符ごと。0: 休み / 1: 下ろす / -1: 上げる（小さく・上の 3 弦だけ））
 const SEASIDE_STRUM = [1, 0, 1, -1, 0, -1, 1, -1]
-const SEASIDE_SLIDE_CHANCE = 0.45   // 小節の頭でメロディを鳴らす割合
-const SEASIDE_SLIDE = [[77, 81, 84], [77, 82, 86], [79, 83, 86], [79, 84, 88]]   // 和音ごとのメロディの音（和音の音を高いほうで）
 
 // はじいた弦の 1 音: のこぎり波を、高い成分がすぐ消えるローパスに通す（はじいた瞬間だけ明るく、すぐ丸くなる）
 function pluck(at, f, peak, out, dur = 0.9) {
@@ -368,28 +366,6 @@ function pluck(at, f, peak, out, dur = 0.9) {
   o.connect(lp).connect(envelope(t0, peak, 0.006, dur, out))
   o.start(t0); o.stop(t0 + dur + 0.02)
 }
-// スチールギターのような 1 音: 1 音下からすべり上がり、少し遅れてビブラートがかかる、長くのびる柔らかい音
-function slide(at, f, peak, out, dur = 2.4) {
-  const t0 = ctx.currentTime + at
-  const o = ctx.createOscillator(); o.type = 'triangle'
-  o.frequency.setValueAtTime(f * 2 ** (-2 / 12), t0)
-  o.frequency.exponentialRampToValueAtTime(f, t0 + 0.22)
-  const lfo = ctx.createOscillator(); lfo.frequency.value = 5
-  const depth = ctx.createGain()
-  depth.gain.setValueAtTime(0, t0)
-  depth.gain.linearRampToValueAtTime(f * 0.012, t0 + 0.8)
-  lfo.connect(depth).connect(o.frequency)
-  const g = ctx.createGain()
-  g.gain.setValueAtTime(0.0001, t0)
-  g.gain.exponentialRampToValueAtTime(peak, t0 + 0.08)
-  g.gain.setValueAtTime(peak, t0 + dur * 0.4)
-  g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur)
-  g.connect(out)
-  o.connect(g)
-  o.start(t0); o.stop(t0 + dur + 0.02)
-  lfo.start(t0); lfo.stop(t0 + dur + 0.02)
-}
-
 const MUSIC_TRACKS = {
   ambient: {
     vol: AMBIENT_VOL,
@@ -475,7 +451,6 @@ const MUSIC_TRACKS = {
     start(m) {
       m.soft = ctx.createBiquadFilter(); m.soft.type = 'lowpass'; m.soft.frequency.value = 3200; m.soft.Q.value = 0.5
       m.soft.connect(m.level)
-      m.lead = echoBus(m.soft, SEASIDE_BEAT * 0.75, 0.15, 2000)   // メロディだけ薄くディレイ（ほかは響かせずカラッと）
       m.step = 0
     },
     reset(m) { m.step = 0 },
@@ -495,11 +470,6 @@ const MUSIC_TRACKS = {
         if (eighth === 0 || eighth === 4) tone({ at, f0: hz(chord.bass[eighth ? 1 : 0]), dur: 1.4, peak: 0.06, attack: 0.02, out: m.level })
         // シェイカー（裏拍にごく小さく、シャッ）
         if (eighth % 2 === 1) noise({ at, freq: 6000, q: 0.8, dur: 0.12, peak: 0.005, attack: 0.02, type: 'bandpass', out: m.soft })
-        // ときどきメロディ（小節の頭と 3 拍目）
-        if ((eighth === 0 || eighth === 4) && Math.random() < SEASIDE_SLIDE_CHANCE) {
-          const notes = SEASIDE_SLIDE[Math.floor(m.step / 8) % SEASIDE_SLIDE.length]
-          slide(at, hz(notes[Math.floor(Math.random() * notes.length)]), 0.03, m.lead)
-        }
         m.step = (m.step + 1) % (8 * SEASIDE_CHORDS.length)
         // 表 → 裏は SEASIDE_SWING 拍、裏 → 次の表は残り
         m.next += SEASIDE_BEAT * (eighth % 2 === 0 ? SEASIDE_SWING : 1 - SEASIDE_SWING)
