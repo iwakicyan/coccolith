@@ -5,6 +5,7 @@ import { createEbidoriInstances, EBIDORI_HEIGHT, EBIDORI_RING } from '../my-3d-p
 // ============================================================
 //  えびどり（my-3d-parts/parts/ebidori.js の浮き輪の鳥）を海に浮かべて、ゆっくり流す
 //  出る場所: 水深が MIN_DEPTH 以上の海。spawnDir があればそこから SPAWN_DIST の範囲、なければ星じゅうのランダムな所。向きはランダム
+//  波紋: 1 匹ずつ RIPPLE_GAP ごとに（拍子はばらばら）、isVisible(point) が true なら onRipple(point) を呼ぶ（point は海面の上の、えびどりの真下の点）
 //  全部をまとめて描く（createEbidoriInstances。InstancedMesh 2 つで、何匹でも描画 2 回）
 //  浮き方: 浮き輪の管の真ん中を海面の高さにそろえ、上下にゆらゆら・少し傾く（1 体ずつ揺れの拍子をずらす）
 //  流れ方: 前（くちばしの向き）へ SPEED で進み、向きは少しずつふらふら変える。前が浅瀬（水深 MIN_DEPTH 未満）なら向きを変えて止まる
@@ -21,6 +22,7 @@ const SHALLOW_CHECK = 0.25      // 前の浅瀬を見る間隔 (s)
 const BOB        = 0.04         // 上下の揺れ（高さに対して）
 const BOB_PERIOD = 3.2          // 上下の揺れの周期 (s)
 const TILT       = 0.06         // 傾きの揺れ (rad)
+const RIPPLE_GAP = 60          // 波紋を出す間隔 (s)
 
 const _axis = new THREE.Vector3()
 const _side = new THREE.Vector3()
@@ -38,7 +40,8 @@ const tangent = (v, dir) => v.addScaledVector(dir, -v.dot(dir)).normalize()
 
 // count: 数 / height: 高さ (m) / radius: 星の半径 (m) / spawnDir: 出る場所の真ん中（星の中心からの向き）。null なら星じゅうのランダムな所
 // getGround(dir): その向きの地面の高さ（星の中心から m）/ getSeaLevel(dir): その向きの海面の高さ（星の中心から m）
-export function createEbidoriFloaters({ scene, count = 3, height = 1.5, radius, spawnDir = null, getGround, getSeaLevel }) {
+// onRipple(point): 波紋を出す（null なら出さない）/ isVisible(point): その点が見えているか（見えていなければその回は出さない）
+export function createEbidoriFloaters({ scene, count = 3, height = 1.5, radius, spawnDir = null, getGround, getSeaLevel, onRipple = null, isVisible = () => true }) {
   const k = height / EBIDORI_HEIGHT                 // モデル単位 → m
   const sink = EBIDORI_RING.TUBE * k               // 浮き輪の底から管の真ん中まで (m)
   const depth = dir => getSeaLevel(dir) - getGround(dir)
@@ -63,7 +66,7 @@ export function createEbidoriFloaters({ scene, count = 3, height = 1.5, radius, 
     if (!ok) continue
     floaters.push({ dir, fwd: tangent(new THREE.Vector3().randomDirection(), dir),
       turn: rand([-1, 1]) * WANDER, seed: Math.random() * 10,
-      check: Math.random() * SHALLOW_CHECK, blocked: false })
+      check: Math.random() * SHALLOW_CHECK, blocked: false, ripple: 1 + Math.random() * (RIPPLE_GAP - 1) })   // 最初の 1 秒は出さない（作った直後の update(0) で出さないように）
   }
 
   const inst = createEbidoriInstances(floaters.length, { height })
@@ -97,9 +100,17 @@ export function createEbidoriFloaters({ scene, count = 3, height = 1.5, radius, 
       _o.setRotationFromMatrix(_m.makeBasis(_side.crossVectors(f.dir, f.fwd), f.dir, f.fwd))
       _o.quaternion.multiply(_q.setFromAxisAngle(X, TILT * Math.sin(s * 0.7 + 1)))
       _o.quaternion.multiply(_q.setFromAxisAngle(Z, TILT * Math.sin(s * 0.9 + 2)))
-      _o.position.copy(f.dir).multiplyScalar(getSeaLevel(f.dir) - sink + lift)
+      const sea = getSeaLevel(f.dir)
+      _o.position.copy(f.dir).multiplyScalar(sea - sink + lift)
       _o.updateMatrix()
       inst.set(i, _o.matrix)
+
+      // 波紋：RIPPLE_GAP ごとに、見えていれば出す
+      if (onRipple && (f.ripple -= dt) <= 0) {
+        f.ripple += RIPPLE_GAP
+        const p = _ahead.copy(f.dir).multiplyScalar(sea)
+        if (isVisible(p)) onRipple(p.clone())
+      }
     }
     inst.commit()
   }

@@ -1769,10 +1769,20 @@ const awadamas = createAwadamaFloaters({
 })
 
 // えびどり（my-3d-parts/parts/ebidori.js の浮き輪の鳥。ebidori.js）: 高さ 2.5m、星じゅうのランダムな海に 26 匹浮かべて、泳がせる
+const EBIDORI_RIPPLE_FAR = 120   // (m)
+const _ebFrustum = new THREE.Frustum(), _ebPM = new THREE.Matrix4()
 const ebidoris = createEbidoriFloaters({
   scene, count: 26, height: 2.5, radius: R_C,
   getGround: groundAt,
   getSeaLevel: seaSurfaceHeight,
+  // 1 匹ずつ 1 分に 1 回、見えていれば（カメラの視界の中・EBIDORI_RIPPLE_FAR 以内）えびどりのまわりに波紋を広げる（浮き輪より大きく）
+  onRipple: p => waterRipples.spawn(p, { rings: 3, rEnd: 4.5, life: 2.4, opacity: 0.5 }),
+  isVisible: p => {
+    if (transitioning || overviewMode || interior || viewCut) return false
+    if (p.distanceTo(camera.position) > EBIDORI_RIPPLE_FAR) return false
+    _ebFrustum.setFromProjectionMatrix(_ebPM.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse))
+    return _ebFrustum.containsPoint(p)
+  },
 })
 
 // --- 水面にコインを投げ込む ----------------------------------
