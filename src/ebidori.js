@@ -13,7 +13,7 @@ import { createEbidori, EBIDORI_HEIGHT, EBIDORI_RING } from '../my-3d-parts/part
 const SPAWN_DIST = [20, 80]     // スポーン地点から出る場所までの距離 (m)
 const MIN_DEPTH  = 0.8          // 浮いていられる水深の下限 (m)
 const MIN_GAP    = 6            // ほかのえびどりと離す距離 (m)（出るときだけ）
-const SPEED      = 0.3          // 流れる速さ (m/s)
+const SPEED      = 0.6          // 流れる速さ (m/s)
 const WANDER     = 0.15         // 向きのふらつき (rad/s)
 const TURN_AWAY  = 0.6          // 前が浅瀬のときに向きを変える速さ (rad/s)
 const LOOK_AHEAD = 1.5          // 浅瀬を見る先の距離（高さに対して）
