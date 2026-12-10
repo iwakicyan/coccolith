@@ -1773,7 +1773,7 @@ const _waterHit = new THREE.Vector3()
 
 // 勝手に出るさざなみの波紋: カメラの前のほう（左右 ±80°）、sabちゃんから AMB_RIPPLE_NEAR〜FAR m の海に、ときどき薄い輪を 1〜2 つ広げる
 // 魚が跳ねた・風が当たったくらいの気配。浅瀬（水深 AMB_RIPPLE_MIN_DEPTH 未満）には出さない。陸ばかりで見つからなければその回は出さない
-const AMB_RIPPLE_GAP = [1.2, 3.5]    // 次が出るまで (s)
+const AMB_RIPPLE_GAP = [3, 7]          // 次が出るまで (s)
 const AMB_RIPPLE_NEAR = 10, AMB_RIPPLE_FAR = 38   // (m)
 const AMB_RIPPLE_MIN_DEPTH = 0.3     // (m)
 let ambRippleT = 4                   // 起動してすぐは出さない
@@ -1800,7 +1800,7 @@ function updateAmbientRipples(dt) {
       rings: Math.random() < 0.4 ? 2 : 1,
       rEnd: 1.4 + Math.random() * 1.6,
       life: 2.0 + Math.random() * 0.8,
-      opacity: 0.4,
+      opacity: 0.28,
     })
     return
   }

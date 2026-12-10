@@ -47,7 +47,7 @@ const _z = new THREE.Vector3(0, 0, 1)
 export function createWaterRipples({ scene }) {
   const rings = []   // { mesh, geo, mat, age, rEnd, life, opacity }（age が負の間はまだ出ていない）
 
-  function spawn(point, { rings: n = RINGS, rEnd = R_END, life = LIFE, opacity = 0.9 } = {}) {
+  function spawn(point, { rings: n = RINGS, rEnd = R_END, life = LIFE, opacity = 0.65 } = {}) {
     const up = point.clone().normalize()
     const q = new THREE.Quaternion().setFromUnitVectors(_z, up)   // トーラスの軸（+Z）を水面の法線へ
     const pos = point.clone().addScaledVector(up, LIFT)
