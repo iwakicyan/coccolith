@@ -38,6 +38,7 @@ import { createSneakerWalkers } from './sneaker.js'
 import { createAwadamaFloaters } from './awadama.js'
 import { createCoin } from './coin.js'
 import { createWaterRipples } from './waterRipple.js'
+import { addOceanWaves } from './oceanWaves.js'
 import * as sfx from './sfx.js'
 import { createSparkleFountain } from './sparkleFountain.js'
 import { createKurage, createKurageWander } from './kurage.js'
@@ -126,6 +127,7 @@ for (const m of terrainMeshes) {
   m.raycast = acceleratedRaycast
 }
 oceanMesh.receiveShadow = true
+const oceanWaves = addOceanWaves(oceanMesh.material)   // 海面にゆっくり流れるさざなみの帯（oceanWaves.js）
 scene.add(coccolith)
 const baseTerrainMeshes = terrainMeshes.slice()   // 乗りもの（あとで terrainMeshes に足す）を含まない地形だけ（ゆっくり進む岩が乗りものに乗らないように）
 
@@ -1768,6 +1770,41 @@ function hitWater(e) {
   return hit.point
 }
 const _waterHit = new THREE.Vector3()
+
+// 勝手に出るさざなみの波紋: カメラの前のほう（左右 ±80°）、sabちゃんから AMB_RIPPLE_NEAR〜FAR m の海に、ときどき薄い輪を 1〜2 つ広げる
+// 魚が跳ねた・風が当たったくらいの気配。浅瀬（水深 AMB_RIPPLE_MIN_DEPTH 未満）には出さない。陸ばかりで見つからなければその回は出さない
+const AMB_RIPPLE_GAP = [1.2, 3.5]    // 次が出るまで (s)
+const AMB_RIPPLE_NEAR = 10, AMB_RIPPLE_FAR = 38   // (m)
+const AMB_RIPPLE_MIN_DEPTH = 0.3     // (m)
+let ambRippleT = 4                   // 起動してすぐは出さない
+const _arFwd = new THREE.Vector3(), _arSide = new THREE.Vector3(), _arDir = new THREE.Vector3()
+function updateAmbientRipples(dt) {
+  if ((ambRippleT -= dt) > 0) return
+  ambRippleT = AMB_RIPPLE_GAP[0] + Math.random() * (AMB_RIPPLE_GAP[1] - AMB_RIPPLE_GAP[0])
+  if (transitioning || overviewMode || viewCut) return
+  // カメラの向きを地面に沿う向きにならす
+  camera.getWorldDirection(_arFwd).addScaledVector(pDir, -_arFwd.dot(pDir))
+  if (_arFwd.lengthSq() < 1e-6) return
+  _arFwd.normalize()
+  _arSide.crossVectors(pDir, _arFwd)
+  for (let tries = 0; tries < 4; tries++) {
+    const ang = (Math.random() * 2 - 1) * THREE.MathUtils.degToRad(80)
+    const dist = AMB_RIPPLE_NEAR + Math.random() * (AMB_RIPPLE_FAR - AMB_RIPPLE_NEAR)
+    const a = dist / R_OCEAN
+    // pDir から、その向きへ dist m 進んだ点（大円に沿って）
+    _arDir.copy(_arFwd).multiplyScalar(Math.cos(ang)).addScaledVector(_arSide, Math.sin(ang))
+      .multiplyScalar(Math.sin(a)).addScaledVector(pDir, Math.cos(a)).normalize()
+    const sea = seaSurfaceHeight(_arDir)
+    if (sea - (getGroundHeight(_arDir) - 1) < AMB_RIPPLE_MIN_DEPTH) continue
+    waterRipples.spawn(_arDir.clone().multiplyScalar(sea), {
+      rings: Math.random() < 0.4 ? 2 : 1,
+      rEnd: 1.4 + Math.random() * 1.6,
+      life: 2.0 + Math.random() * 0.8,
+      opacity: 0.4,
+    })
+    return
+  }
+}
 // 指の下の泡玉（タッチすると消える）。カメラから WATER_REACH 以内のものだけ
 function hitAwadama(e) {
   if (transitioning || overviewMode || interior || viewCut) return null
@@ -2312,7 +2349,9 @@ function animate() {
     sneakers.update(dt)
     wanderRocks.update(Date.now())
     awadamas.update(dt, pDir)
+    updateAmbientRipples(dt)
     waterRipples.update(dt)
+    oceanWaves.update(now / 1000)
     for (const f of birdFlocks) f.update(dt)
     microraptor.update()
     aominoumiushi.update()
