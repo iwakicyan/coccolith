@@ -36,6 +36,7 @@ import { createPixelSpriteWalkers, createPixelSpriteFlyers, WATCH_DIST as SPRITE
 import { createBluedogWalkers } from './bluedog.js'
 import { createSneakerWalkers } from './sneaker.js'
 import { createAwadamaFloaters } from './awadama.js'
+import { createEbidoriFloaters } from './ebidori.js'
 import { createCoin } from './coin.js'
 import { createWaterRipples } from './waterRipple.js'
 import { addOceanWaves } from './oceanWaves.js'
@@ -1767,6 +1768,13 @@ const awadamas = createAwadamaFloaters({
   makeCoin: r => createCoin({ renderer, radius: r }),   // コインをくわえた泡玉のコイン（半径はモデル単位のまま。泡玉ごと縮む）
 })
 
+// えびどり（my-3d-parts/parts/ebidori.js の浮き輪の鳥。ebidori.js）: 高さ 1.5m、スポーン地点から 20〜80m の海に 3 体浮かべて、ゆっくり流す
+const ebidoris = createEbidoriFloaters({
+  scene, count: 3, height: 1.5, radius: R_C, spawnDir: new THREE.Vector3(0, 1, 0),
+  getGround: groundAt,
+  getSeaLevel: seaSurfaceHeight,
+})
+
 // --- 水面にコインを投げ込む ----------------------------------
 // コインを持っているとき、近くの水面（カメラから WATER_REACH 以内・水深 WATER_MIN_DEPTH 以上）は手のカーソルになり、
 // 押すとコインが 1 枚減って、そこに水色の波紋（waterRipple.js）が 3 つ広がり、WATER_SUMMON_DELAY 秒後に泡玉が 1 つ浮かんでくる（10 種類からランダム。コインをくわえたのと氷はレアで 5% ずつ。awadama.js の summon）
@@ -2380,6 +2388,7 @@ function animate() {
     sneakers.update(dt)
     wanderRocks.update(Date.now())
     awadamas.update(dt, pDir)
+    ebidoris.update(dt)
     updateAmbientRipples(dt)
     waterRipples.update(dt)
     oceanWaves.update(now / 1000)
