@@ -375,15 +375,19 @@ function bongo(at, f, peak, out, out2) {
   noise({ at, freq: 3500, q: 0.9, dur: 0.018, peak: peak * 0.6, attack: 0.0005, out: out2 })
 }
 
-// はじいた弦の 1 音: のこぎり波を、高い成分がすぐ消えるローパスに通す（はじいた瞬間だけ明るく、すぐ丸くなる）
-function pluck(at, f, peak, out, dur = 0.9) {
+// はじいた弦の 1 音: のこぎり波を、高い成分が消えていくローパスに通す（はじいた瞬間が明るく、だんだん丸くなる）
+//   陽気に聞こえるよう、音の高さは変えずに音色を明るく: ローパスを高めから少しゆっくり閉じ、閉じきっても倍音を残す（f の 3 倍）
+//   少しずらした 2 本目を重ねてシャラッと（ウクレレの弦の張りのある響き）、短めに切ってはずむように
+function pluck(at, f, peak, out, dur = 0.6) {
   const t0 = ctx.currentTime + at
-  const o = ctx.createOscillator(); o.type = 'sawtooth'; o.frequency.value = f
-  const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.Q.value = 0.7
-  lp.frequency.setValueAtTime(Math.min(f * 7, 6000), t0)
-  lp.frequency.exponentialRampToValueAtTime(f * 1.5, t0 + 0.18)
-  o.connect(lp).connect(envelope(t0, peak, 0.006, dur, out))
-  o.start(t0); o.stop(t0 + dur + 0.02)
+  const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.Q.value = 1.2
+  lp.frequency.setValueAtTime(Math.min(f * 10, 8000), t0)
+  lp.frequency.exponentialRampToValueAtTime(f * 3, t0 + 0.3)
+  lp.connect(envelope(t0, peak, 0.004, dur, out))
+  for (const cents of [-7, 7]) {
+    const o = ctx.createOscillator(); o.type = 'sawtooth'; o.frequency.value = f; o.detune.value = cents
+    o.connect(lp); o.start(t0); o.stop(t0 + dur + 0.02)
+  }
 }
 const MUSIC_TRACKS = {
   ambient: {
@@ -470,6 +474,9 @@ const MUSIC_TRACKS = {
     start(m) {
       m.soft = ctx.createBiquadFilter(); m.soft.type = 'lowpass'; m.soft.frequency.value = 3200; m.soft.Q.value = 0.5
       m.soft.connect(m.level)
+      // ウクレレは明るく聞かせたいので、こもらせを浅く（5.5kHz）
+      m.uke = ctx.createBiquadFilter(); m.uke.type = 'lowpass'; m.uke.frequency.value = 5500; m.uke.Q.value = 0.5
+      m.uke.connect(m.level)
       m.step = 0
     },
     reset(m) { m.step = 0 },
@@ -483,7 +490,7 @@ const MUSIC_TRACKS = {
         const s = SEASIDE_STRUM[Math.floor(m.step / 8) % SEASIDE_STRUM.length][eighth]
         if (s > 0 || (s < 0 && Math.random() > SEASIDE_UP_SKIP)) {
           const strings = s > 0 ? uke : uke.slice(1).reverse()
-          strings.forEach((n, i) => pluck(at + i * 0.018, hz(n), s > 0 ? 0.022 : 0.013, m.soft))
+          strings.forEach((n, i) => pluck(at + i * 0.018, hz(n), s > 0 ? 0.02 : 0.012, m.uke))
         }
         // ボンゴ（ポコッ。軽く）
         if (SEASIDE_BONGO[eighth]) bongo(at, SEASIDE_BONGO_HZ[SEASIDE_BONGO[eighth]], SEASIDE_BONGO[eighth] === 1 ? 0.045 : 0.035, m.soft, m.level)
