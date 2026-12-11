@@ -467,8 +467,9 @@ const groundAt = (dir, meshes) => getGroundHeight(dir, meshes) - 1
 // 乗る高さはベンチのメッシュ（InstancedMesh）を上から測る。近くにベンチがあるときだけ測る
 // 吸い付き：動かしていなければ位置を真ん中へ寄せる（SS-hall の額縁の前と同じ。動かしている間はその操作を優先）。向きはそのまま
 //   吸い付いている間は、sabちゃんを BENCH_SIT_DROP だけ低くする（座ったように。BENCH_SIT_TAU でなめらかに下げ・戻す）
-const BENCH_SNAP_RATE = 5      // 寄せる速さ（1/s。大きいほど早く吸い付く）
-const BENCH_SIT_DROP  = 0.5    // 低くする量 (m)。ふだんは地面から SAB_HOVER（0.8m）浮いている
+const BENCH_SNAP_RATE = 8      // 寄せる速さ（1/s。大きいほど早く吸い付く）
+const BENCH_SIT_DROP  = 0.7    // 低くする量 (m)。ふだんは地面から SAB_HOVER（0.8m）浮いている
+const BENCH_SIT_FLOAT = 0.1    // 吸い付いている間のゆっくり上下する幅 (±m)。ふだんは ±0.2m
 const BENCH_SIT_TAU   = 0.25   // (s)
 let benchSit = 0   // 低くしている割合（0〜1）
 const _benches = benchSeats.map(seat => {
@@ -2428,7 +2429,7 @@ function animate() {
     const groundH = getSmoothGroundHeight(pDir, dt)
     // groundH は地面 +1m（getGroundHeight）なので、1m 引いて SAB_HOVER だけ浮かせる
     const sabPos  = _sabPos.copy(pDir).multiplyScalar(groundH - 1 + SAB_HOVER + SAB_FOOT_OFFSET - BENCH_SIT_DROP * benchSit)   // ベンチに吸い付いている間は低く
-    const floatOffset = Math.sin(now * 0.00035) * 0.2
+    const floatOffset = Math.sin(now * 0.00035) * (0.2 + (BENCH_SIT_FLOAT - 0.2) * benchSit)   // ベンチに吸い付いている間は小さく
     sabchan.group.position.copy(sabPos).addScaledVector(pDir, floatOffset)
     updateLampLight(sabPos)
 
