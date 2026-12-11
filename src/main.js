@@ -2127,7 +2127,8 @@ const domeSky = (() => {
   scene.add(m)
   return m
 })()
-// 昼側の空のグラデーション: 地平線（いつもの背景の色）→ 真上（昼側の空の真上の色を、背景に昼側の空が混ざっている分だけ足す）
+// 昼側の空のグラデーション: 地平線（いつもの背景の色）→ 真上（背景の色に、真上の色 ÷ 地平線の色 を色ごとにかけたもの）
+//   かけ算にしているので、太陽から離れて背景が暗くなっていても、地平線と真上の明るさの比は青空そのままで、同じくらいはっきり見える
 //   カメラを中心に、真上を星の外向きにした球の裏面に頂点の色で塗る。色が変わったときだけ塗り直す
 //   いつものカメラでは地平線の上 20° くらいまでしか空が映らないので、地平線の上 POLAR_SKY_TOP_DEG で真上の色に届かせる（地平線の近くほど早く変わる）
 //   マテリアルは domeSky と同じ組み合わせなのでシェーダーは増えない。霧のかからない近さ（半径 100m・霧は 250m から）に置き、奥行きを見ずにいちばん先に描く
@@ -2153,7 +2154,9 @@ const _psBottom = new THREE.Color(), _psTop = new THREE.Color(), _psC = new THRE
 function updatePolarSkyMesh(bottom, w) {
   polarSky.position.copy(camera.position)
   polarSky.quaternion.setFromUnitVectors(_psUp, _psDir.copy(camera.position).normalize())
-  _psC.copy(_fogColorPolarTop).sub(_fogColorPolar).multiplyScalar(w).add(bottom)
+  // 真上 = 地平線 × lerp(1, 真上の色 ÷ 地平線の色, w)（色ごと）
+  const r = (top, base) => 1 + (top / Math.max(base, 1e-4) - 1) * w
+  _psC.setRGB(bottom.r * r(_fogColorPolarTop.r, _fogColorPolar.r), bottom.g * r(_fogColorPolarTop.g, _fogColorPolar.g), bottom.b * r(_fogColorPolarTop.b, _fogColorPolar.b))
   if (_psBottom.equals(bottom) && _psTop.equals(_psC)) return
   _psBottom.copy(bottom); _psTop.copy(_psC)
   const ts = polarSky.userData.t, col = polarSky.geometry.attributes.color
@@ -2419,7 +2422,7 @@ function animate() {
   scene.fog.color.copy(_fogColorNormal).lerp(_activeFogColor, fogT)
   if (inSphere) scene.background.copy(inSphere.sky)
   else scene.background.copy(_bgColorNormal).lerp(_activeFogColor, polarT)
-  const polarSkyW = inSphere ? 0 : polarT * polarU   // 背景に昼側の空が混ざっている割合
+  const polarSkyW = inSphere ? 0 : polarU   // 霧の色が昼側の空になっている割合（70〜100m で 0 → 1）
   polarSky.visible = polarSkyW > 0
   if (polarSky.visible) updatePolarSkyMesh(scene.background, polarSkyW)
 
