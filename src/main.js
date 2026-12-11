@@ -1387,17 +1387,19 @@ const _fogColorPolar  = new THREE.Color(0x9CB8E9)   // x+ 側（昼側）の空�
 // 昼側の空の色は #c7c3d6 ⇄ 青空 をゆっくり行き来する。青空は地平線 #61b0ed → 真上 #4689e0 のグラデーション（polarSky）。片方からもう片方へ移るのにかける時間は、毎回 2〜6 時間のあいだでランダム
 //   今の時刻から決めるので、だれがいつ開いても同じ色になる（区切りの長さは区切りの番号から作る乱数で決める）
 //   区切りの中では両端がゆっくりのカーブ（cos）で移り、区切りごとに向きが入れ替わる
-const _polarSkyA = new THREE.Color(0xc7c3d6)
-const _polarSkyB = new THREE.Color(0x61b0ed)      // 青空の地平線（霧の色もこれ）
-const _polarSkyBTop = new THREE.Color(0x4689e0)   // 青空の真上
+//   96 時間に 1 回（POLAR_SKY_EPOCH から 96 時間ごとの時刻をまたいだ区切りの行き先）は、行き先を #b7a7c4 に差しかえる。そのあとはいつもの行き来に戻る
+const POLAR_SKY_BRIGHT = 1.2   // 空が青空のとき、太陽と環境光をこの倍に（ほかの色のときは 1 倍、あいだは色に合わせて）
+const _polarSkyA = { base: new THREE.Color(0xc7c3d6), top: new THREE.Color(0xc7c3d6), bright: 1 }
+const _polarSkyB = { base: new THREE.Color(0x61b0ed), top: new THREE.Color(0x4689e0), bright: POLAR_SKY_BRIGHT }   // base は地平線（霧の色もこれ）、top は真上
+const _polarSkyC = { base: new THREE.Color(0xb7a7c4), top: new THREE.Color(0xb7a7c4), bright: 1 }   // 96 時間に 1 回
 const _fogColorPolarTop = new THREE.Color()       // 昼側の空の真上の色（_fogColorPolar の真上版）
 const POLAR_SKY_EPOCH = Date.UTC(2026, 11, 1)   // 区切りを数えはじめる時刻
 const POLAR_SKY_MIN_H = 2, POLAR_SKY_MAX_H = 6
-const POLAR_SKY_BRIGHT = 1.2   // 空が青空のとき、太陽と環境光をこの倍に（#c7c3d6 のときは 1 倍、あいだは色に合わせて）
-function _setPolarSky(m) {   // m: 0 = #c7c3d6 … 1 = 青空
-  _fogColorPolar.copy(_polarSkyA).lerp(_polarSkyB, m)
-  _fogColorPolarTop.copy(_polarSkyA).lerp(_polarSkyBTop, m)
-  const k = 1 + (POLAR_SKY_BRIGHT - 1) * m
+const POLAR_SKY_C_EVERY = 96 * 3600000
+function _setPolarSky(from, to, e) {   // from から to へ e（0〜1）だけ移った色・明るさにする
+  _fogColorPolar.copy(from.base).lerp(to.base, e)
+  _fogColorPolarTop.copy(from.top).lerp(to.top, e)
+  const k = from.bright + (to.bright - from.bright) * e
   sun.intensity = SUN_INT * k
   ambient.intensity = AMBIENT_INT * k
 }
@@ -1407,21 +1409,31 @@ function _polarSkyLen(k) {   // k 番目の区切りの長さ（ミリ秒）
   h = (h ^ (h >>> 16)) >>> 0
   return (POLAR_SKY_MIN_H + (POLAR_SKY_MAX_H - POLAR_SKY_MIN_H) * (h / 4294967296)) * 3600000
 }
-let _polarSkyK = 0, _polarSkyStart = POLAR_SKY_EPOCH
-// 確かめる用: URL に ?sky=a で #c7c3d6、?sky=b で青空、?sky=0〜1 でそのあいだの色に固定する（時刻では動かさない）
+// j 番目の区切りの始まり（時刻 t1、ひとつ前の区切りの始まり t0）の色。0 番目は #c7c3d6
+function _polarSkyAt(j, t0, t1) {
+  if (j > 0 && Math.floor((t0 - POLAR_SKY_EPOCH) / POLAR_SKY_C_EVERY) !== Math.floor((t1 - POLAR_SKY_EPOCH) / POLAR_SKY_C_EVERY)) return _polarSkyC
+  return j % 2 ? _polarSkyB : _polarSkyA
+}
+let _polarSkyK = 0, _polarSkyStart = POLAR_SKY_EPOCH, _polarSkyPrev = POLAR_SKY_EPOCH
+// 確かめる用: URL に ?sky=a で #c7c3d6、?sky=b で青空、?sky=c で #b7a7c4、?sky=0〜1 で #c7c3d6 と青空のあいだの色に固定する（時刻では動かさない）
 const _polarSkyFix = (() => {
   const s = new URLSearchParams(location.search).get('sky')
   if (s === 'a') return 0
   if (s === 'b') return 1
+  if (s === 'c') return 'c'
   const v = parseFloat(s)
   return Number.isFinite(v) ? THREE.MathUtils.clamp(v, 0, 1) : null
 })()
 function updatePolarSky(now = Date.now()) {
-  if (_polarSkyFix !== null) { _setPolarSky(_polarSkyFix); return }
-  while (now >= _polarSkyStart + _polarSkyLen(_polarSkyK)) { _polarSkyStart += _polarSkyLen(_polarSkyK); _polarSkyK++ }
-  const t = Math.max(0, (now - _polarSkyStart) / _polarSkyLen(_polarSkyK))
+  if (_polarSkyFix === 'c') { _setPolarSky(_polarSkyC, _polarSkyC, 0); return }
+  if (_polarSkyFix !== null) { _setPolarSky(_polarSkyA, _polarSkyB, _polarSkyFix); return }
+  while (now >= _polarSkyStart + _polarSkyLen(_polarSkyK)) { _polarSkyPrev = _polarSkyStart; _polarSkyStart += _polarSkyLen(_polarSkyK); _polarSkyK++ }
+  const len = _polarSkyLen(_polarSkyK)
+  const t = Math.max(0, (now - _polarSkyStart) / len)
   const e = (1 - Math.cos(Math.PI * t)) / 2
-  _setPolarSky(_polarSkyK % 2 ? 1 - e : e)
+  const from = _polarSkyAt(_polarSkyK, _polarSkyPrev, _polarSkyStart)
+  const to = _polarSkyAt(_polarSkyK + 1, _polarSkyStart, _polarSkyStart + len)
+  _setPolarSky(from, to, e)
 }
 const _bgColorNormal  = new THREE.Color(0x00000a)
 const _fogColorEdge   = new THREE.Color(0x453168)  // 0〜70m
