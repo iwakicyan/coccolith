@@ -90,7 +90,8 @@ const camera = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerH
 const SHADOW_MAP  = 1024
 const SHADOW_HALF = 120   // (m)
 const SHADOW_HALF_OVERVIEW = 420
-const sun = new THREE.DirectionalLight(0xfff5e0, 3.0)
+const SUN_INT = 3.0, AMBIENT_INT = 1.0   // 昼側の空が #5cb8ff のときは POLAR_SKY_BRIGHT 倍（updatePolarSky()）
+const sun = new THREE.DirectionalLight(0xfff5e0, SUN_INT)
 sun.position.set(20000, 0, 0)
 sun.castShadow = true
 sun.shadow.mapSize.width  = SHADOW_MAP
@@ -116,7 +117,8 @@ function updateSunShadow(cy, cz, half) {
   sun.position.set(20000, cy, cz)
   sun.target.position.set(0, cy, cz)
 }
-scene.add(new THREE.AmbientLight(0x334455, 1.0))
+const ambient = new THREE.AmbientLight(0x334455, AMBIENT_INT)
+scene.add(ambient)
 
 
 // --- 天体 ---------------------------------------------------
@@ -1389,6 +1391,13 @@ const _polarSkyA = new THREE.Color(0xc7c3d6)
 const _polarSkyB = new THREE.Color(0x5cb8ff)
 const POLAR_SKY_EPOCH = Date.UTC(2026, 11, 1)   // 区切りを数えはじめる時刻
 const POLAR_SKY_MIN_H = 2, POLAR_SKY_MAX_H = 6
+const POLAR_SKY_BRIGHT = 1.1   // 空が #5cb8ff のとき、太陽と環境光をこの倍に（#c7c3d6 のときは 1 倍、あいだは色に合わせて）
+function _setPolarSky(m) {   // m: 0 = #c7c3d6 … 1 = #5cb8ff
+  _fogColorPolar.copy(_polarSkyA).lerp(_polarSkyB, m)
+  const k = 1 + (POLAR_SKY_BRIGHT - 1) * m
+  sun.intensity = SUN_INT * k
+  ambient.intensity = AMBIENT_INT * k
+}
 function _polarSkyLen(k) {   // k 番目の区切りの長さ（ミリ秒）
   let h = Math.imul(k ^ 0x9e3779b9, 0x85ebca6b)
   h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35)
@@ -1405,11 +1414,11 @@ const _polarSkyFix = (() => {
   return Number.isFinite(v) ? THREE.MathUtils.clamp(v, 0, 1) : null
 })()
 function updatePolarSky(now = Date.now()) {
-  if (_polarSkyFix !== null) { _fogColorPolar.copy(_polarSkyA).lerp(_polarSkyB, _polarSkyFix); return }
+  if (_polarSkyFix !== null) { _setPolarSky(_polarSkyFix); return }
   while (now >= _polarSkyStart + _polarSkyLen(_polarSkyK)) { _polarSkyStart += _polarSkyLen(_polarSkyK); _polarSkyK++ }
   const t = Math.max(0, (now - _polarSkyStart) / _polarSkyLen(_polarSkyK))
   const e = (1 - Math.cos(Math.PI * t)) / 2
-  _fogColorPolar.copy(_polarSkyA).lerp(_polarSkyB, _polarSkyK % 2 ? 1 - e : e)
+  _setPolarSky(_polarSkyK % 2 ? 1 - e : e)
 }
 const _bgColorNormal  = new THREE.Color(0x00000a)
 const _fogColorEdge   = new THREE.Color(0x453168)  // 0〜70m
