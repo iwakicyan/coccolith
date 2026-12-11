@@ -948,7 +948,7 @@ export function createCoccolith({ renderer = null } = {}) {
     { lat: -3.7, lon: 23.0, face: [-1, 0] },       // 南向き
     { lat: -42.6, lon: 12.5, face: [0, -1] },      // 東向き（lon が減る向き）
     { lat: 63.5, lon: 67.0, face: [1, 0] },        // 北向き
-    { lat: 55.532, lon: -170.558, face: [0, -1] }, // 東向き（lon が減る向き）（lat 56・lon -170 から東（lon が減る向き）へ 2m・南へ 3m）
+    { lat: 54.907, lon: -170.558, face: [0, -1] }, // 東向き（lon が減る向き）（lat 56・lon -170 から東（lon が減る向き）へ 2m・南へ 7m）
     { lat: 42.7, lon: -5.7, face: [0, -1] },       // 東向き（lon が減る向き）
     { lat: 42.7, lon: -116.0, face: [0, 1] },      // 西向き（lon が増える向き）
     { lat: -10.0, lon: 164.0, face: [1, 0] },      // 北向き
