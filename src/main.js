@@ -2097,7 +2097,7 @@ function setWorldWireframe(on) {
 //   中にカメラがいる間は、画面（3D の絵の canvas）に CSS の sepia フィルターをかけて景色をセピア色にする（シェーダーは増えない。HUD やボタンにはかからない）
 //   画質も落とす：描く解像度を SPHERE4_PIXEL_RATIO（CSS の 1 ピクセルあたり）にして、canvas を引き伸ばすときにぼかさず四角いドットのまま拡大する
 const sphere4 = createBigSphere({ scene, name: 'sphere4', lon: 90, turns: -4, phase: 0.25, speed: 0.9, radius: 100, wireframe: true, opacity: 0.5, color: '#592538', bury: 0.6 })
-const SPHERE4_PIXEL_RATIO = 0.2    // 5×5 ピクセルで 1 ドット
+const SPHERE4_PIXEL_RATIO = 0.25   // 4×4 ピクセルで 1 ドット
 let sepiaOn = false, normalPixelRatio = 1
 function setSepia(on) {
   if (on === sepiaOn) return
