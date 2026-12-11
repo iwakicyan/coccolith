@@ -2129,12 +2129,19 @@ const domeSky = (() => {
 })()
 // 昼側の空のグラデーション: 地平線（いつもの背景の色）→ 真上（昼側の空の真上の色を、背景に昼側の空が混ざっている分だけ足す）
 //   カメラを中心に、真上を星の外向きにした球の裏面に頂点の色で塗る。色が変わったときだけ塗り直す
+//   いつものカメラでは地平線の上 20° くらいまでしか空が映らないので、地平線の上 POLAR_SKY_TOP_DEG で真上の色に届かせる（地平線の近くほど早く変わる）
 //   マテリアルは domeSky と同じ組み合わせなのでシェーダーは増えない。霧のかからない近さ（半径 100m・霧は 250m から）に置き、奥行きを見ずにいちばん先に描く
+const POLAR_SKY_TOP_DEG = 30   // 地平線の上この角度で真上の色になる
 const polarSky = (() => {
-  const geo = new THREE.SphereGeometry(1, 24, 16)
+  const geo = new THREE.SphereGeometry(1, 24, 48)   // 縦に細かく（3.75° ごと）して、地平線の近くの変わり目をなめらかに
   geo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(geo.attributes.position.count * 3), 3))
   const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, depthTest: false, depthWrite: false }))
   m.name = 'polarSky'
+  const pos = geo.attributes.position
+  m.userData.t = Float32Array.from({ length: pos.count }, (_, i) => {   // 頂点ごとの真上の色の割合
+    const t = Math.min(1, Math.asin(Math.max(0, pos.getY(i))) / THREE.MathUtils.degToRad(POLAR_SKY_TOP_DEG))
+    return 1 - (1 - t) * (1 - t)
+  })
   m.scale.setScalar(100)
   m.renderOrder = -1000
   m.frustumCulled = false
@@ -2149,8 +2156,8 @@ function updatePolarSkyMesh(bottom, w) {
   _psC.copy(_fogColorPolarTop).sub(_fogColorPolar).multiplyScalar(w).add(bottom)
   if (_psBottom.equals(bottom) && _psTop.equals(_psC)) return
   _psBottom.copy(bottom); _psTop.copy(_psC)
-  const pos = polarSky.geometry.attributes.position, col = polarSky.geometry.attributes.color
-  for (let i = 0; i < pos.count; i++) _psC.copy(_psBottom).lerp(_psTop, Math.max(0, pos.getY(i))).toArray(col.array, i * 3)
+  const ts = polarSky.userData.t, col = polarSky.geometry.attributes.color
+  for (let i = 0; i < ts.length; i++) _psC.copy(_psBottom).lerp(_psTop, ts[i]).toArray(col.array, i * 3)
   col.needsUpdate = true
 }
 
