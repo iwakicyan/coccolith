@@ -936,7 +936,12 @@ export function createCoccolith({ renderer = null } = {}) {
     { lat: 23.0, lon: -131.6, face: [1, 0] },      // 北向き
     { lat: 40.4, lon: -168.3, face: [0, 1] },      // 西向き（lon が増える向き）
     { lat: 13.0, lon: -170.0, face: [-1, 0] },     // 南向き
-    { lat: -58.0, lon: -150.0, face: [0, 1] },     // 西向き（lon が増える向き）
+    // lat -58・lon -150 から北へ 3 つ並べる。西向き（lon が増える向き）。間を 1m あける（中心どうしはベンチの横幅 BENCH_W + 1m）
+    ...Array.from({ length: 3 }, (_, i) => ({
+      lat: -58.0 + i * THREE.MathUtils.radToDeg((BENCH_W + 1) / (R_C + LAND_LIFT)),
+      lon: -150.0,
+      face: [0, 1],
+    })),
     { lat: -3.7, lon: 117.6, face: [-1, 0] },      // 南向き
     { lat: 40.0, lon: 24.3, face: [1, 0] },        // 北向き
     { lat: 16.0, lon: -44.7, face: [0, 1] },       // 西向き（lon が増える向き）
