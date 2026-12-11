@@ -25,7 +25,7 @@ import { createCakestand } from '../my-3d-parts/landmark/cakestand.js'
 import { RASEN } from '../my-3d-parts/landmark/rasen.js'
 import { createRasenPair } from './rasenPair.js'
 import { createJihanki } from '../my-3d-parts/landmark/jihanki.js'
-import { createBench, BENCH_HEIGHT } from '../my-3d-parts/landmark/bench.js'
+import { createBench, BENCH_BOUNDS } from '../my-3d-parts/landmark/bench.js'
 import { createMujin } from '../my-3d-parts/landmark/mujin.js'
 import { mergeStatic } from '../my-3d-parts/parts/mergeStatic.js'
 import { addDoorGlow, addGroundGlow, addArchDoorGlow } from './doorGlow.js'
@@ -927,9 +927,9 @@ export function createCoccolith({ renderer = null } = {}) {
   }
 
   // --- ベンチ（my-3d-parts/landmark/bench.js）---------------------------
-  // 高さ BENCH_H (m)（横幅はその約 2.85 倍）。地面に少しめり込ませる
+  // 横幅 BENCH_W (m)（高さはその約 0.35 倍）。地面に BENCH_SINK (m) めり込ませる
   //   向き face: 正面（ローカル +Z）を向ける方角。[lat の増える向き, lon の増える向き]。ここでの東は lon が減る向き（コンパスの E とは逆）
-  const BENCH_H = 0.6, BENCH_SINK = 0.05
+  const BENCH_W = 3, BENCH_SINK = 0.2
   const BENCH_SPOTS = [
     { lat: 42.4, lon: 167.0, face: [0, -1] },   // 東向き
   ]
@@ -937,7 +937,7 @@ export function createCoccolith({ renderer = null } = {}) {
     const wrapper = new THREE.Group()
     const bench = createBench()
     wrapper.add(bench)
-    wrapper.scale.setScalar(BENCH_H / BENCH_HEIGHT)
+    wrapper.scale.setScalar(BENCH_W / BENCH_BOUNDS.w)
     placeOnSurface(group, wrapper, lat, lon, R_C + LAND_LIFT - BENCH_SINK)
     const dDeg = THREE.MathUtils.radToDeg(1 / (R_C + LAND_LIFT))   // 1m ぶんの角度
     bench.rotation.y = headingTo(wrapper, lat + fn * dDeg, lon + fe * dDeg / Math.cos(THREE.MathUtils.degToRad(lat)))
