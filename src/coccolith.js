@@ -931,7 +931,7 @@ export function createCoccolith({ renderer = null } = {}) {
   //   向き face: 正面（ローカル +Z）を向ける方角。[lat の増える向き, lon の増える向き]。ここでの東は lon が減る向き（コンパスの E とは逆）
   const BENCH_W = 3.5, BENCH_SINK = 0.5
   const BENCH_SPOTS = [
-    { lat: 42.088, lon: 167.423, face: [0, -1] },   // 東向き（lat 42.4・lon 167 から西（lon が増える向き）へ 2m・南へ 2m）
+    { lat: 41.619, lon: 167.423, face: [0, -1] },   // 東向き（lat 42.4・lon 167 から西（lon が増える向き）へ 2m・南へ 5m）
   ]
   for (const { lat, lon, face: [fn, fe] } of BENCH_SPOTS) {
     const wrapper = new THREE.Group()
