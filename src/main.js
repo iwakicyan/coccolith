@@ -465,8 +465,12 @@ const groundAt = (dir, meshes) => getGroundHeight(dir, meshes) - 1
 
 // --- ベンチ（coccolith.js の benchSeats・benchMeshes）: 上に乗れて、乗っている間はベンチの真ん中へ少し吸い付く ---
 // 乗る高さはベンチのメッシュ（InstancedMesh）を上から測る。近くにベンチがあるときだけ測る
-// 吸い付き：動かしていなければ位置を真ん中へ、回していなければ向きをベンチの正面へ寄せる（SS-hall の額縁の前と同じ。操作している間はその操作を優先）
-const BENCH_SNAP_RATE = 3   // 寄せる速さ（1/s。大きいほど早く吸い付く）
+// 吸い付き：動かしていなければ位置を真ん中へ寄せる（SS-hall の額縁の前と同じ。動かしている間はその操作を優先）。向きはそのまま
+//   吸い付いている間は、sabちゃんを BENCH_SIT_DROP だけ低くする（座ったように。BENCH_SIT_TAU でなめらかに下げ・戻す）
+const BENCH_SNAP_RATE = 5      // 寄せる速さ（1/s。大きいほど早く吸い付く）
+const BENCH_SIT_DROP  = 0.5    // 低くする量 (m)。ふだんは地面から SAB_HOVER（0.8m）浮いている
+const BENCH_SIT_TAU   = 0.25   // (s)
+let benchSit = 0   // 低くしている割合（0〜1）
 const _benches = benchSeats.map(seat => {
   seat.updateWorldMatrix(true, false)
   const mat = seat.matrixWorld.clone()
@@ -496,15 +500,11 @@ function benchGround(dir) {
   benchOn = near
   return _groundHits[0].point.length()
 }
-// 乗っているベンチの真ん中・正面へ寄せる
-function benchSnap(dt, turning, moving) {
-  if (!benchOn) return
-  const k = 1 - Math.exp(-BENCH_SNAP_RATE * dt)
-  if (!moving) pDir.lerp(benchOn.dir, k).normalize()
-  if (!turning) {   // pDir まわりに、正面との角度の k 倍だけ回す（後ろ向きからでも同じ速さで回る）
-    const a = Math.atan2(_benchP.crossVectors(pFwd, benchOn.front).dot(pDir), pFwd.dot(benchOn.front))
-    pFwd.applyAxisAngle(pDir, a * k).normalize()
-  }
+// 乗っているベンチの真ん中へ寄せ、吸い付いている間は低くする
+function benchSnap(dt, moving) {
+  const sitting = benchOn && !moving
+  if (sitting) pDir.lerp(benchOn.dir, 1 - Math.exp(-BENCH_SNAP_RATE * dt)).normalize()
+  benchSit += ((sitting ? 1 : 0) - benchSit) * (1 - Math.exp(-dt / BENCH_SIT_TAU))
 }
 
 // 段差（橋のステップなど）で地面の高さが急に変わったときは、その差を少しずつ埋めて滑らかに乗り上げる。
@@ -2395,7 +2395,7 @@ function animate() {
       if (dt > 0) sabMoveIn = Math.max(sabMoveIn, Math.min(1, Math.abs(swAdv) / (SPEED * moveSpeed.k * dt)))
     }
 
-    benchSnap(dt, Math.abs(turnIn) > 0.01 || swTurn !== 0, Math.abs(fbIn) > 0.01 || Math.abs(lrIn) > 0.01 || swAdv !== 0)   // ベンチの上では真ん中・正面へ少し吸い付く
+    benchSnap(dt, Math.abs(fbIn) > 0.01 || Math.abs(lrIn) > 0.01 || swAdv !== 0)   // ベンチの上では真ん中へ少し吸い付き、低くなる
     resolveColliders()
     rasenKeepInside()
     for (const ride of rides) ride.collide?.(pDir, COLLIDER_MARGIN + SAB_BODY_R)   // gondeer のティアラ（橋の手すりと同じ余白）
@@ -2427,7 +2427,7 @@ function animate() {
 
     const groundH = getSmoothGroundHeight(pDir, dt)
     // groundH は地面 +1m（getGroundHeight）なので、1m 引いて SAB_HOVER だけ浮かせる
-    const sabPos  = _sabPos.copy(pDir).multiplyScalar(groundH - 1 + SAB_HOVER + SAB_FOOT_OFFSET)
+    const sabPos  = _sabPos.copy(pDir).multiplyScalar(groundH - 1 + SAB_HOVER + SAB_FOOT_OFFSET - BENCH_SIT_DROP * benchSit)   // ベンチに吸い付いている間は低く
     const floatOffset = Math.sin(now * 0.00035) * 0.2
     sabchan.group.position.copy(sabPos).addScaledVector(pDir, floatOffset)
     updateLampLight(sabPos)
