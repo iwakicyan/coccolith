@@ -1396,7 +1396,16 @@ function _polarSkyLen(k) {   // k 番目の区切りの長さ（ミリ秒）
   return (POLAR_SKY_MIN_H + (POLAR_SKY_MAX_H - POLAR_SKY_MIN_H) * (h / 4294967296)) * 3600000
 }
 let _polarSkyK = 0, _polarSkyStart = POLAR_SKY_EPOCH
+// 確かめる用: URL に ?sky=a で #c7c3d6、?sky=b で #5cb8ff、?sky=0〜1 でそのあいだの色に固定する（時刻では動かさない）
+const _polarSkyFix = (() => {
+  const s = new URLSearchParams(location.search).get('sky')
+  if (s === 'a') return 0
+  if (s === 'b') return 1
+  const v = parseFloat(s)
+  return Number.isFinite(v) ? THREE.MathUtils.clamp(v, 0, 1) : null
+})()
 function updatePolarSky(now = Date.now()) {
+  if (_polarSkyFix !== null) { _fogColorPolar.copy(_polarSkyA).lerp(_polarSkyB, _polarSkyFix); return }
   while (now >= _polarSkyStart + _polarSkyLen(_polarSkyK)) { _polarSkyStart += _polarSkyLen(_polarSkyK); _polarSkyK++ }
   const t = Math.max(0, (now - _polarSkyStart) / _polarSkyLen(_polarSkyK))
   const e = (1 - Math.cos(Math.PI * t)) / 2
