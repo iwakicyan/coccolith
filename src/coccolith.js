@@ -943,6 +943,7 @@ export function createCoccolith({ renderer = null } = {}) {
     { lat: -3.7, lon: 23.0, face: [-1, 0] },       // 南向き
     { lat: -42.6, lon: 12.5, face: [0, -1] },      // 東向き（lon が減る向き）
     { lat: 63.5, lon: 67.0, face: [1, 0] },        // 北向き
+    { lat: 56.0, lon: -170.0, face: [0, -1] },     // 東向き（lon が減る向き）
   ]
   // まとめて描く（createBenchInstances）。影を落とす側（landmarkShadow と同じ、太陽の当たる x > 0）と落とさない側で 1 つずつ（描画 2 回）
   //   当たり判定は、ベンチと同じ置き場所・向き・倍率の空の Object3D（footprint だけ持つ）を場所ごとに置く
