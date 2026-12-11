@@ -1381,7 +1381,27 @@ const _spinAxis   = new THREE.Vector3(0, 1, 0)
 
 // 霧エフェクト用カラー定数
 const _fogColorNormal = new THREE.Color(0x000510)
-const _fogColorPolar  = new THREE.Color(0x9CB8E9)
+const _fogColorPolar  = new THREE.Color(0x9CB8E9)   // x+ 側（昼側）の空。毎フレーム updatePolarSky() で決め直す
+// 昼側の空の色は #c7c3d6 ⇄ #5cb8ff をゆっくり行き来する。片方からもう片方へ移るのにかける時間は、毎回 2〜6 時間のあいだでランダム
+//   今の時刻から決めるので、だれがいつ開いても同じ色になる（区切りの長さは区切りの番号から作る乱数で決める）
+//   区切りの中では両端がゆっくりのカーブ（cos）で移り、区切りごとに向きが入れ替わる
+const _polarSkyA = new THREE.Color(0xc7c3d6)
+const _polarSkyB = new THREE.Color(0x5cb8ff)
+const POLAR_SKY_EPOCH = Date.UTC(2026, 11, 1)   // 区切りを数えはじめる時刻
+const POLAR_SKY_MIN_H = 2, POLAR_SKY_MAX_H = 6
+function _polarSkyLen(k) {   // k 番目の区切りの長さ（ミリ秒）
+  let h = Math.imul(k ^ 0x9e3779b9, 0x85ebca6b)
+  h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35)
+  h = (h ^ (h >>> 16)) >>> 0
+  return (POLAR_SKY_MIN_H + (POLAR_SKY_MAX_H - POLAR_SKY_MIN_H) * (h / 4294967296)) * 3600000
+}
+let _polarSkyK = 0, _polarSkyStart = POLAR_SKY_EPOCH
+function updatePolarSky(now = Date.now()) {
+  while (now >= _polarSkyStart + _polarSkyLen(_polarSkyK)) { _polarSkyStart += _polarSkyLen(_polarSkyK); _polarSkyK++ }
+  const t = Math.max(0, (now - _polarSkyStart) / _polarSkyLen(_polarSkyK))
+  const e = (1 - Math.cos(Math.PI * t)) / 2
+  _fogColorPolar.copy(_polarSkyA).lerp(_polarSkyB, _polarSkyK % 2 ? 1 - e : e)
+}
 const _bgColorNormal  = new THREE.Color(0x00000a)
 const _fogColorEdge   = new THREE.Color(0x453168)  // 0〜70m
 const _fogColorMid    = new THREE.Color(0xca8789)  // 70〜100m
@@ -2324,7 +2344,8 @@ function animate() {
 
   // --- 北極霧（y軸頂点から20m以内で発生、35mまでフェード）---
   const polarT = overviewMode ? 0 : Math.max(0, pDir.x)
-  // 3色グラデーション: #522E8E(0m) → #ca8789(70m) → #9CB8E9(100m〜)
+  // 3色グラデーション: #522E8E(0m) → #ca8789(70m) → 昼側の空（100m〜。#c7c3d6 ⇄ #5cb8ff を行き来する）
+  updatePolarSky()
   if (polarT <= 0) {
     _activeFogColor.copy(_fogColorEdge)
   } else if (polarT <= _FOG_RAMP1) {
