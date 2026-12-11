@@ -122,7 +122,7 @@ scene.add(ambient)
 
 
 // --- 天体 ---------------------------------------------------
-const { group: coccolith, terrainMeshes, oceanMesh, colliders, lamps, coinSlot, flowerStand, jihankis, rasenPair } = createCoccolith({ renderer })
+const { group: coccolith, terrainMeshes, oceanMesh, colliders, lamps, coinSlot, flowerStand, jihankis, rasenPair, benchSeats, benchMeshes } = createCoccolith({ renderer })
 terrainMeshes.forEach(m => m.receiveShadow = true)
 // 地形に当たり判定の索引（BVH。three-mesh-bvh）をつけ、地面を測るレイキャストで三角形を総当たりしないようにする
 // （1 回 0.4ms → 0.008ms。索引を作るのは起動時に 6ms ほど）
@@ -463,6 +463,50 @@ let _groundHitObj = null   // getGroundHeight がいちばん最後に当たっ�
 // 地面そのものの高さ（星の中心から m。getGroundHeight は地面 +1m を返す）。meshes を渡せばそのメッシュだけで測る
 const groundAt = (dir, meshes) => getGroundHeight(dir, meshes) - 1
 
+// --- ベンチ（coccolith.js の benchSeats・benchMeshes）: 上に乗れて、乗っている間はベンチの真ん中へ少し吸い付く ---
+// 乗る高さはベンチのメッシュ（InstancedMesh）を上から測る。近くにベンチがあるときだけ測る
+// 吸い付き：動かしていなければ位置を真ん中へ、回していなければ向きをベンチの正面へ寄せる（SS-hall の額縁の前と同じ。操作している間はその操作を優先）
+const BENCH_SNAP_RATE = 3   // 寄せる速さ（1/s。大きいほど早く吸い付く）
+const _benches = benchSeats.map(seat => {
+  seat.updateWorldMatrix(true, false)
+  const mat = seat.matrixWorld.clone()
+  const dir = new THREE.Vector3().setFromMatrixPosition(mat).normalize()   // 真ん中の向き（星の中心から）
+  const front = new THREE.Vector3(0, 0, 1).transformDirection(mat)          // 正面
+  front.addScaledVector(dir, -front.dot(dir)).normalize()
+  return { inv: mat.clone().invert(), dir, front, half: seat.userData.half }
+})
+const _benchNear = Math.cos(10 / (R_C + LAND_LIFT))   // ベンチから 10m 以内だけ測る
+const _benchP = new THREE.Vector3()
+let benchOn = null   // 乗っているベンチ（_benches の 1 つ）
+// dir の向きにあるベンチの上面の、星の中心からの距離。無ければ null（benchOn を決める）
+function benchGround(dir) {
+  let near = null
+  for (const B of _benches) {
+    if (dir.dot(B.dir) < _benchNear) continue
+    _benchP.copy(dir).multiplyScalar(R_C + LAND_LIFT).applyMatrix4(B.inv)
+    if (Math.abs(_benchP.x) <= B.half.w && Math.abs(_benchP.z) <= B.half.d) { near = B; break }
+  }
+  benchOn = null
+  if (!near) return null
+  _groundOrigin.copy(dir).multiplyScalar((R_C + LAND_LIFT) * 1.5)
+  raycaster.set(_groundOrigin, _groundRayDir.copy(dir).negate())
+  _groundHits.length = 0
+  raycaster.intersectObjects(benchMeshes, false, _groundHits)
+  if (_groundHits.length === 0) return null
+  benchOn = near
+  return _groundHits[0].point.length()
+}
+// 乗っているベンチの真ん中・正面へ寄せる
+function benchSnap(dt, turning, moving) {
+  if (!benchOn) return
+  const k = 1 - Math.exp(-BENCH_SNAP_RATE * dt)
+  if (!moving) pDir.lerp(benchOn.dir, k).normalize()
+  if (!turning) {   // pDir まわりに、正面との角度の k 倍だけ回す（後ろ向きからでも同じ速さで回る）
+    const a = Math.atan2(_benchP.crossVectors(pFwd, benchOn.front).dot(pDir), pFwd.dot(benchOn.front))
+    pFwd.applyAxisAngle(pDir, a * k).normalize()
+  }
+}
+
 // 段差（橋のステップなど）で地面の高さが急に変わったときは、その差を少しずつ埋めて滑らかに乗り上げる。
 // 移動距離に対して STEP_SLOPE 倍より大きく高さが跳ねたら段差とみなし、跳ねた分を groundOffset に入れて STEP_TAU 秒で 0 へ戻す。
 // 普通の坂では offset は 0 のままなので遅れは出ない。STEP_MAX より大きい跳び（ワープなど）はそのまま反映する
@@ -481,6 +525,10 @@ function getSmoothGroundHeight(dir, dt) {
     // 螺旋階段と板：前の足の高さから登れる面があり、地面より高いときはその上に立つ
     const top = groundRawPrev !== null ? rasenPairGround(dir, groundRawPrev - 1, rawH - 1) : null
     if (top !== null) { rawH = top + 1; rideUnder = null }
+    // ベンチ：上面が地面より高ければその上に立つ（benchOn を決める）
+    const bench = benchGround(dir)
+    if (bench !== null && bench + 1 > rawH) { rawH = bench + 1; rideUnder = null }
+    else benchOn = null
   }
   if (groundRawPrev !== null) {
     const jump  = rawH - groundRawPrev
@@ -2347,6 +2395,7 @@ function animate() {
       if (dt > 0) sabMoveIn = Math.max(sabMoveIn, Math.min(1, Math.abs(swAdv) / (SPEED * moveSpeed.k * dt)))
     }
 
+    benchSnap(dt, Math.abs(turnIn) > 0.01 || swTurn !== 0, Math.abs(fbIn) > 0.01 || Math.abs(lrIn) > 0.01 || swAdv !== 0)   // ベンチの上では真ん中・正面へ少し吸い付く
     resolveColliders()
     rasenKeepInside()
     for (const ride of rides) ride.collide?.(pDir, COLLIDER_MARGIN + SAB_BODY_R)   // gondeer のティアラ（橋の手すりと同じ余白）

@@ -998,19 +998,20 @@ export function createCoccolith({ renderer = null } = {}) {
     })),
   ]
   // まとめて描く（createBenchInstances）。影を落とす側（landmarkShadow と同じ、太陽の当たる x > 0）と落とさない側で 1 つずつ（描画 2 回）
-  //   当たり判定は、ベンチと同じ置き場所・向き・倍率の空の Object3D（footprint だけ持つ）を場所ごとに置く
-  const benchHits = []
+  //   上に乗れる（当たり判定は置かない）。乗る高さは main.js がベンチのメッシュ（benchMeshes）を測り、真ん中へ吸い付かせる
+  //   benchSeats: 場所ごとに、ベンチと同じ置き場所・向き・倍率の空の Object3D（原点=ベンチの底面の真ん中・ローカル +Z が正面）
+  const benchHits = [], benchSeats = [], benchMeshes = []
   for (const { lat, lon, face: [fn, fe], sink = BENCH_SINK } of BENCH_SPOTS) {
     const wrapper = new THREE.Group()
-    const hit = new THREE.Object3D(); hit.name = 'ベンチの当たり'
-    hit.userData.footprint = { halfW: BENCH_BOUNDS.w / 2, halfD: BENCH_BOUNDS.d / 2 }
+    const hit = new THREE.Object3D(); hit.name = 'ベンチの座る所'
+    hit.userData.half = { w: BENCH_BOUNDS.w / 2, d: BENCH_BOUNDS.d / 2 }   // ローカル XZ の半分の大きさ（ベンチの外形）
     wrapper.add(hit)
     wrapper.scale.setScalar(BENCH_W / BENCH_BOUNDS.w)
     placeOnSurface(group, wrapper, lat, lon, R_C + LAND_LIFT - sink)
     const dDeg = THREE.MathUtils.radToDeg(1 / (R_C + LAND_LIFT))   // 1m ぶんの角度
     hit.rotation.y = headingTo(wrapper, lat + fn * dDeg, lon + fe * dDeg / Math.cos(THREE.MathUtils.degToRad(lat)))
     wrapper.updateMatrix(); hit.updateMatrix()
-    colliders.push(hit)
+    benchSeats.push(hit)
     benchHits.push({ m: new THREE.Matrix4().multiplyMatrices(wrapper.matrix, hit.matrix), cast: wrapper.position.x > 0 })
   }
   for (const cast of [true, false]) {
@@ -1020,6 +1021,7 @@ export function createCoccolith({ renderer = null } = {}) {
     list.forEach((b, i) => inst.set(i, b.m))   // m は group の中での置き場所（wrapper も group の直下）
     inst.commit()
     group.add(inst.mesh)
+    benchMeshes.push(inst.mesh)
   }
 
   // --- 無人販売所（my-3d-parts/landmark/mujin.js）: 10 か所に置く ------------
@@ -1356,7 +1358,7 @@ export function createCoccolith({ renderer = null } = {}) {
   ebWrapper.setRotationFromMatrix(new THREE.Matrix4().makeBasis(ebRight, ebN, ebFwd))
   group.add(ebWrapper)
 
-  return { group, terrainMeshes, oceanMesh, colliders, lamps, coinSlot: coinbox.userData.slot, flowerStand, jihankis, rasenPair }
+  return { group, terrainMeshes, oceanMesh, colliders, lamps, coinSlot: coinbox.userData.slot, flowerStand, jihankis, rasenPair, benchSeats, benchMeshes }
 }
 
 // 島[GF] (lat 0-36°N, lon 72-108°E) に岩を InstancedMesh で散布
