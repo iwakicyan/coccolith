@@ -1717,9 +1717,9 @@ function _distToSeg(plat, plon, alat, alon, blat, blon) {
 //   seed: 境界ノイズ・位置ずらし・回転の乱数シード
 //   density: 被覆率 (FOOTPRINT/間隔)²。省略時は 2/3
 //   emissive: テクスチャ自身の発光の強さ（省略時はパーツの既定値）。暗い場所で浮いて見えるなら下げる
-// 草地の草の密度（2dgrass・2dgrass2 で共通）。約 3.2m 間隔、10m² に 1 株くらい
-//   これまで: 2dgrass は 2/3 × 2/3、2dgrass2 は 2/3 × 0.8 × 2/3 → 3 割間引いて × 0.7 → 2dgrass も × 0.8 して 2dgrass2 とそろえた
-const GRASS_DENSITY = 0.249
+// 草地の草の密度（2dgrass・2dgrass2 で共通）。約 3.6m 間隔、13m² に 1 株くらい
+//   これまで: 2dgrass は 2/3 × 2/3、2dgrass2 は 2/3 × 0.8 × 2/3 → 3 割間引いて × 0.7 → 2dgrass も × 0.8 して 2dgrass2 とそろえた（約 0.249）→ 0.2
+const GRASS_DENSITY = 0.2
 const GRASS_KIND_1 = {   // 2dgrass：細い葉の房（下部を大きく埋める形なので少し持ち上げる）
   geometry: createGrassTuftGeometry, material: createGrassMaterial,
   scale: 2.5, lift: 0.2, seed: 'grass', emissive: 0.1, density: GRASS_DENSITY,
