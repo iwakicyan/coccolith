@@ -465,9 +465,11 @@ const groundAt = (dir, meshes) => getGroundHeight(dir, meshes) - 1
 
 // --- ベンチ（coccolith.js の benchSeats・benchMeshes）: 上に乗れて、乗っている間はベンチの真ん中へ少し吸い付く ---
 // 乗る高さはベンチのメッシュ（InstancedMesh）を上から測る。近くにベンチがあるときだけ測る
-// 吸い付き：動かしていなければ位置を真ん中へ寄せる（SS-hall の額縁の前と同じ。動かしている間はその操作を優先）。向きはそのまま
+// 吸い付き：ベンチの真ん中から BENCH_SNAP_DIST 以内で動かしていなければ、位置を真ん中へ寄せる（SS-hall の額縁の前と同じ。動かしている間はその操作を優先）。向きはそのまま
+//   ベンチの外から寄せられたときも、上に乗ればその高さになる
 //   吸い付いている間は、sabちゃんを BENCH_SIT_DROP だけ低くする（座ったように。BENCH_SIT_TAU でなめらかに下げ・戻す）
 const BENCH_SNAP_RATE = 8      // 寄せる速さ（1/s。大きいほど早く吸い付く）
+const BENCH_SNAP_DIST = 2      // この距離 (m) 以内で吸い付く（ベンチの真ん中から）
 const BENCH_SIT_DROP  = 0.7    // 低くする量 (m)。ふだんは地面から SAB_HOVER（0.8m）浮いている
 const BENCH_SIT_FLOAT = 0.1    // 吸い付いている間のゆっくり上下する幅 (±m)。ふだんは ±0.2m
 const BENCH_SIT_TAU   = 0.25   // (s)
@@ -501,10 +503,15 @@ function benchGround(dir) {
   benchOn = near
   return _groundHits[0].point.length()
 }
-// 乗っているベンチの真ん中へ寄せ、吸い付いている間は低くする
+const _benchSnapCos = Math.cos(BENCH_SNAP_DIST / (R_C + LAND_LIFT))
+// 近くのベンチの真ん中へ寄せ、ベンチの上で吸い付いている間は低くする
 function benchSnap(dt, moving) {
+  if (!moving) {
+    let best = null, bestDot = _benchSnapCos
+    for (const B of _benches) { const d = pDir.dot(B.dir); if (d >= bestDot) { best = B; bestDot = d } }
+    if (best) pDir.lerp(best.dir, 1 - Math.exp(-BENCH_SNAP_RATE * dt)).normalize()
+  }
   const sitting = benchOn && !moving
-  if (sitting) pDir.lerp(benchOn.dir, 1 - Math.exp(-BENCH_SNAP_RATE * dt)).normalize()
   benchSit += ((sitting ? 1 : 0) - benchSit) * (1 - Math.exp(-dt / BENCH_SIT_TAU))
 }
 
