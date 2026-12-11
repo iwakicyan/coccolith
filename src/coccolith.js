@@ -1717,13 +1717,16 @@ function _distToSeg(plat, plon, alat, alon, blat, blon) {
 //   seed: 境界ノイズ・位置ずらし・回転の乱数シード
 //   density: 被覆率 (FOOTPRINT/間隔)²。省略時は 2/3
 //   emissive: テクスチャ自身の発光の強さ（省略時はパーツの既定値）。暗い場所で浮いて見えるなら下げる
+// 草地の草の密度（2dgrass・2dgrass2 で共通）。約 3.2m 間隔、10m² に 1 株くらい
+//   これまで: 2dgrass は 2/3 × 2/3、2dgrass2 は 2/3 × 0.8 × 2/3 → 3 割間引いて × 0.7 → 2dgrass も × 0.8 して 2dgrass2 とそろえた
+const GRASS_DENSITY = 0.249
 const GRASS_KIND_1 = {   // 2dgrass：細い葉の房（下部を大きく埋める形なので少し持ち上げる）
   geometry: createGrassTuftGeometry, material: createGrassMaterial,
-  scale: 2.5, lift: 0.2, seed: 'grass', emissive: 0.1, density: 2 / 3 * 2 / 3 * 0.7 * 0.8,   // 既定の 2/3 の密度（間隔は約1.22倍）の 7 割の 8 割（約 0.249。2dgrass2 とそろえる）
+  scale: 2.5, lift: 0.2, seed: 'grass', emissive: 0.1, density: GRASS_DENSITY,
 }
 const GRASS_KIND_2 = {   // 2dgrass2：手描きの幅広い葉の房（旧 field01 の場所）
   geometry: createGrass2TuftGeometry, material: createGrass2Material,
-  scale: 2.5, lift: 0.0, seed: 'grass2', emissive: 0, density: 2 / 3 * 0.8 * 2 / 3 * 0.7,   // 前の密度（2/3 × 0.8）の 2/3 の 7 割（3 割間引く）
+  scale: 2.5, lift: 0.0, seed: 'grass2', emissive: 0, density: GRASS_DENSITY,
 }
 
 const FLOWER_STEM_KIND = {   // 花の茎：途中で折れた茎（6頂点）に葉（4頂点）を2枚。テクスチャは 2dgrass と同じ（濃い緑の単色）
