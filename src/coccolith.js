@@ -25,7 +25,7 @@ import { createCakestand } from '../my-3d-parts/landmark/cakestand.js'
 import { RASEN } from '../my-3d-parts/landmark/rasen.js'
 import { createRasenPair } from './rasenPair.js'
 import { createJihanki } from '../my-3d-parts/landmark/jihanki.js'
-import { createBench, BENCH_BOUNDS } from '../my-3d-parts/landmark/bench.js'
+import { createBenchInstances, BENCH_BOUNDS } from '../my-3d-parts/landmark/bench.js'
 import { createMujin } from '../my-3d-parts/landmark/mujin.js'
 import { mergeStatic } from '../my-3d-parts/parts/mergeStatic.js'
 import { addDoorGlow, addGroundGlow, addArchDoorGlow } from './doorGlow.js'
@@ -942,17 +942,31 @@ export function createCoccolith({ renderer = null } = {}) {
     { lat: 16.0, lon: -44.7, face: [0, 1] },       // 西向き（lon が増える向き）
     { lat: -3.7, lon: 23.0, face: [-1, 0] },       // 南向き
     { lat: -42.6, lon: 12.5, face: [0, -1] },      // 東向き（lon が減る向き）
+    { lat: 63.5, lon: 67.0, face: [1, 0] },        // 北向き
   ]
+  // まとめて描く（createBenchInstances）。影を落とす側（landmarkShadow と同じ、太陽の当たる x > 0）と落とさない側で 1 つずつ（描画 2 回）
+  //   当たり判定は、ベンチと同じ置き場所・向き・倍率の空の Object3D（footprint だけ持つ）を場所ごとに置く
+  const benchHits = []
   for (const { lat, lon, face: [fn, fe], sink = BENCH_SINK } of BENCH_SPOTS) {
     const wrapper = new THREE.Group()
-    const bench = createBench()
-    wrapper.add(bench)
+    const hit = new THREE.Object3D(); hit.name = 'ベンチの当たり'
+    hit.userData.footprint = { halfW: BENCH_BOUNDS.w / 2, halfD: BENCH_BOUNDS.d / 2 }
+    wrapper.add(hit)
     wrapper.scale.setScalar(BENCH_W / BENCH_BOUNDS.w)
     placeOnSurface(group, wrapper, lat, lon, R_C + LAND_LIFT - sink)
     const dDeg = THREE.MathUtils.radToDeg(1 / (R_C + LAND_LIFT))   // 1m ぶんの角度
-    bench.rotation.y = headingTo(wrapper, lat + fn * dDeg, lon + fe * dDeg / Math.cos(THREE.MathUtils.degToRad(lat)))
-    landmarkShadow(bench, wrapper)
-    colliders.push(bench)
+    hit.rotation.y = headingTo(wrapper, lat + fn * dDeg, lon + fe * dDeg / Math.cos(THREE.MathUtils.degToRad(lat)))
+    wrapper.updateMatrix(); hit.updateMatrix()
+    colliders.push(hit)
+    benchHits.push({ m: new THREE.Matrix4().multiplyMatrices(wrapper.matrix, hit.matrix), cast: wrapper.position.x > 0 })
+  }
+  for (const cast of [true, false]) {
+    const list = benchHits.filter(b => b.cast === cast)
+    if (!list.length) continue
+    const inst = createBenchInstances(list.length, { castShadow: cast })
+    list.forEach((b, i) => inst.set(i, b.m))   // m は group の中での置き場所（wrapper も group の直下）
+    inst.commit()
+    group.add(inst.mesh)
   }
 
   // --- 無人販売所（my-3d-parts/landmark/mujin.js）: 10 か所に置く ------------
