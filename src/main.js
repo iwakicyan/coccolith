@@ -1393,7 +1393,7 @@ const _polarSkyBTop = new THREE.Color(0x4689e0)   // 青空の真上
 const _fogColorPolarTop = new THREE.Color()       // 昼側の空の真上の色（_fogColorPolar の真上版）
 const POLAR_SKY_EPOCH = Date.UTC(2026, 11, 1)   // 区切りを数えはじめる時刻
 const POLAR_SKY_MIN_H = 2, POLAR_SKY_MAX_H = 6
-const POLAR_SKY_BRIGHT = 1.1   // 空が青空のとき、太陽と環境光をこの倍に（#c7c3d6 のときは 1 倍、あいだは色に合わせて）
+const POLAR_SKY_BRIGHT = 1.2   // 空が青空のとき、太陽と環境光をこの倍に（#c7c3d6 のときは 1 倍、あいだは色に合わせて）
 function _setPolarSky(m) {   // m: 0 = #c7c3d6 … 1 = 青空
   _fogColorPolar.copy(_polarSkyA).lerp(_polarSkyB, m)
   _fogColorPolarTop.copy(_polarSkyA).lerp(_polarSkyBTop, m)
