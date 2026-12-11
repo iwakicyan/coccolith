@@ -929,7 +929,7 @@ export function createCoccolith({ renderer = null } = {}) {
   // --- ベンチ（my-3d-parts/landmark/bench.js）---------------------------
   // 横幅 BENCH_W (m)（高さはその約 0.35 倍）。地面に BENCH_SINK (m) めり込ませる
   //   向き face: 正面（ローカル +Z）を向ける方角。[lat の増える向き, lon の増える向き]。ここでの東は lon が減る向き（コンパスの E とは逆）
-  const BENCH_W = 3, BENCH_SINK = 0.2
+  const BENCH_W = 3.5, BENCH_SINK = 0.5
   const BENCH_SPOTS = [
     { lat: 42.4, lon: 167.0, face: [0, -1] },   // 東向き
   ]
