@@ -90,7 +90,7 @@ const camera = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerH
 const SHADOW_MAP  = 1024
 const SHADOW_HALF = 120   // (m)
 const SHADOW_HALF_OVERVIEW = 420
-const SUN_INT = 3.0, AMBIENT_INT = 1.0   // 昼側の空が #5cb8ff のときは POLAR_SKY_BRIGHT 倍（updatePolarSky()）
+const SUN_INT = 3.0, AMBIENT_INT = 1.0   // 昼側の空が青空のときは POLAR_SKY_BRIGHT 倍（updatePolarSky()）
 const sun = new THREE.DirectionalLight(0xfff5e0, SUN_INT)
 sun.position.set(20000, 0, 0)
 sun.castShadow = true
@@ -1384,16 +1384,19 @@ const _spinAxis   = new THREE.Vector3(0, 1, 0)
 // 霧エフェクト用カラー定数
 const _fogColorNormal = new THREE.Color(0x000510)
 const _fogColorPolar  = new THREE.Color(0x9CB8E9)   // x+ 側（昼側）の空。毎フレーム updatePolarSky() で決め直す
-// 昼側の空の色は #c7c3d6 ⇄ #5cb8ff をゆっくり行き来する。片方からもう片方へ移るのにかける時間は、毎回 2〜6 時間のあいだでランダム
+// 昼側の空の色は #c7c3d6 ⇄ 青空 をゆっくり行き来する。青空は地平線 #61b0ed → 真上 #4689e0 のグラデーション（polarSky）。片方からもう片方へ移るのにかける時間は、毎回 2〜6 時間のあいだでランダム
 //   今の時刻から決めるので、だれがいつ開いても同じ色になる（区切りの長さは区切りの番号から作る乱数で決める）
 //   区切りの中では両端がゆっくりのカーブ（cos）で移り、区切りごとに向きが入れ替わる
 const _polarSkyA = new THREE.Color(0xc7c3d6)
-const _polarSkyB = new THREE.Color(0x5cb8ff)
+const _polarSkyB = new THREE.Color(0x61b0ed)      // 青空の地平線（霧の色もこれ）
+const _polarSkyBTop = new THREE.Color(0x4689e0)   // 青空の真上
+const _fogColorPolarTop = new THREE.Color()       // 昼側の空の真上の色（_fogColorPolar の真上版）
 const POLAR_SKY_EPOCH = Date.UTC(2026, 11, 1)   // 区切りを数えはじめる時刻
 const POLAR_SKY_MIN_H = 2, POLAR_SKY_MAX_H = 6
-const POLAR_SKY_BRIGHT = 1.1   // 空が #5cb8ff のとき、太陽と環境光をこの倍に（#c7c3d6 のときは 1 倍、あいだは色に合わせて）
-function _setPolarSky(m) {   // m: 0 = #c7c3d6 … 1 = #5cb8ff
+const POLAR_SKY_BRIGHT = 1.1   // 空が青空のとき、太陽と環境光をこの倍に（#c7c3d6 のときは 1 倍、あいだは色に合わせて）
+function _setPolarSky(m) {   // m: 0 = #c7c3d6 … 1 = 青空
   _fogColorPolar.copy(_polarSkyA).lerp(_polarSkyB, m)
+  _fogColorPolarTop.copy(_polarSkyA).lerp(_polarSkyBTop, m)
   const k = 1 + (POLAR_SKY_BRIGHT - 1) * m
   sun.intensity = SUN_INT * k
   ambient.intensity = AMBIENT_INT * k
@@ -1405,7 +1408,7 @@ function _polarSkyLen(k) {   // k 番目の区切りの長さ（ミリ秒）
   return (POLAR_SKY_MIN_H + (POLAR_SKY_MAX_H - POLAR_SKY_MIN_H) * (h / 4294967296)) * 3600000
 }
 let _polarSkyK = 0, _polarSkyStart = POLAR_SKY_EPOCH
-// 確かめる用: URL に ?sky=a で #c7c3d6、?sky=b で #5cb8ff、?sky=0〜1 でそのあいだの色に固定する（時刻では動かさない）
+// 確かめる用: URL に ?sky=a で #c7c3d6、?sky=b で青空、?sky=0〜1 でそのあいだの色に固定する（時刻では動かさない）
 const _polarSkyFix = (() => {
   const s = new URLSearchParams(location.search).get('sky')
   if (s === 'a') return 0
@@ -2069,7 +2072,7 @@ function setWorldWireframe(on) {
   worldWireframe = on
   if (on) {
     scene.traverse(o => {
-      if (!o.isMesh) return
+      if (!o.isMesh || o === polarSky) return   // 昼側の空は線にしない
       for (const m of [o.material].flat()) if (m && 'wireframe' in m && !m.wireframe) { m.wireframe = true; _wireMats.add(m) }
     })
   } else {
@@ -2124,6 +2127,33 @@ const domeSky = (() => {
   scene.add(m)
   return m
 })()
+// 昼側の空のグラデーション: 地平線（いつもの背景の色）→ 真上（昼側の空の真上の色を、背景に昼側の空が混ざっている分だけ足す）
+//   カメラを中心に、真上を星の外向きにした球の裏面に頂点の色で塗る。色が変わったときだけ塗り直す
+//   マテリアルは domeSky と同じ組み合わせなのでシェーダーは増えない。霧のかからない近さ（半径 100m・霧は 250m から）に置き、奥行きを見ずにいちばん先に描く
+const polarSky = (() => {
+  const geo = new THREE.SphereGeometry(1, 24, 16)
+  geo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(geo.attributes.position.count * 3), 3))
+  const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, depthTest: false, depthWrite: false }))
+  m.name = 'polarSky'
+  m.scale.setScalar(100)
+  m.renderOrder = -1000
+  m.frustumCulled = false
+  m.visible = false
+  scene.add(m)
+  return m
+})()
+const _psBottom = new THREE.Color(), _psTop = new THREE.Color(), _psC = new THREE.Color(), _psUp = new THREE.Vector3(0, 1, 0), _psDir = new THREE.Vector3()
+function updatePolarSkyMesh(bottom, w) {
+  polarSky.position.copy(camera.position)
+  polarSky.quaternion.setFromUnitVectors(_psUp, _psDir.copy(camera.position).normalize())
+  _psC.copy(_fogColorPolarTop).sub(_fogColorPolar).multiplyScalar(w).add(bottom)
+  if (_psBottom.equals(bottom) && _psTop.equals(_psC)) return
+  _psBottom.copy(bottom); _psTop.copy(_psC)
+  const pos = polarSky.geometry.attributes.position, col = polarSky.geometry.attributes.color
+  for (let i = 0; i < pos.count; i++) _psC.copy(_psBottom).lerp(_psTop, Math.max(0, pos.getY(i))).toArray(col.array, i * 3)
+  col.needsUpdate = true
+}
+
 // 霧を消して空を変える場所（カメラが中にいるとき）。sky は空の色、skyMesh は空の代わりに描くメッシュ
 const skyZones = [
   ...bigSpheres,
@@ -2362,14 +2392,15 @@ function animate() {
 
   // --- 北極霧（y軸頂点から20m以内で発生、35mまでフェード）---
   const polarT = overviewMode ? 0 : Math.max(0, pDir.x)
-  // 3色グラデーション: #522E8E(0m) → #ca8789(70m) → 昼側の空（100m〜。#c7c3d6 ⇄ #5cb8ff を行き来する）
+  // 3色グラデーション: #522E8E(0m) → #ca8789(70m) → 昼側の空（100m〜。#c7c3d6 ⇄ 青空 を行き来する）
   updatePolarSky()
+  const polarU = polarT <= _FOG_RAMP1 ? 0 : Math.min(1, (polarT - _FOG_RAMP1) / (_FOG_RAMP2 - _FOG_RAMP1))   // 霧の色に昼側の空が混ざる割合
   if (polarT <= 0) {
     _activeFogColor.copy(_fogColorEdge)
   } else if (polarT <= _FOG_RAMP1) {
     _activeFogColor.copy(_fogColorEdge).lerp(_fogColorMid, polarT / _FOG_RAMP1)
   } else {
-    _activeFogColor.copy(_fogColorMid).lerp(_fogColorPolar, Math.min(1, (polarT - _FOG_RAMP1) / (_FOG_RAMP2 - _FOG_RAMP1)))
+    _activeFogColor.copy(_fogColorMid).lerp(_fogColorPolar, polarU)
   }
   // カメラが大きな球（bigSphere.js）・ドームの中にいるときは霧をかけず、空をその場所の色（sky・skyMesh）にする
   const inSphere = skyZones.find(z => z.contains(camera.position))
@@ -2381,6 +2412,9 @@ function animate() {
   scene.fog.color.copy(_fogColorNormal).lerp(_activeFogColor, fogT)
   if (inSphere) scene.background.copy(inSphere.sky)
   else scene.background.copy(_bgColorNormal).lerp(_activeFogColor, polarT)
+  const polarSkyW = inSphere ? 0 : polarT * polarU   // 背景に昼側の空が混ざっている割合
+  polarSky.visible = polarSkyW > 0
+  if (polarSky.visible) updatePolarSkyMesh(scene.background, polarSkyW)
 
   // --- HUD ---
   const hudCamPos = overviewMode
