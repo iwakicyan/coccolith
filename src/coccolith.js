@@ -952,6 +952,7 @@ export function createCoccolith({ renderer = null } = {}) {
     { lat: 42.7, lon: -5.7, face: [0, -1] },       // 東向き（lon が減る向き）
     { lat: 42.7, lon: -116.0, face: [0, 1] },      // 西向き（lon が増える向き）
     { lat: -10.0, lon: 164.0, face: [1, 0] },      // 北向き
+    { lat: 58.0, lon: -57.0, face: [-1, 0] },      // 南向き
     // lat -4.4・lon -52 から東（lon が減る向き）へ 6 つ並べる。南向き。間を 1m あける（中心どうしはベンチの横幅 BENCH_W + 1m）
     ...Array.from({ length: 6 }, (_, i) => ({
       lat: -4.4,
