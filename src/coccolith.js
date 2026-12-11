@@ -941,6 +941,7 @@ export function createCoccolith({ renderer = null } = {}) {
     { lat: 40.0, lon: 24.3, face: [1, 0] },        // 北向き
     { lat: 16.0, lon: -44.7, face: [0, 1] },       // 西向き（lon が増える向き）
     { lat: -3.7, lon: 23.0, face: [-1, 0] },       // 南向き
+    { lat: -42.6, lon: 12.5, face: [0, -1] },      // 東向き（lon が減る向き）
   ]
   for (const { lat, lon, face: [fn, fe], sink = BENCH_SINK } of BENCH_SPOTS) {
     const wrapper = new THREE.Group()
