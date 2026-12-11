@@ -967,6 +967,12 @@ export function createCoccolith({ renderer = null } = {}) {
       lon: 70.0 - i * THREE.MathUtils.radToDeg((BENCH_W + 1) / (R_C + LAND_LIFT)) / Math.cos(THREE.MathUtils.degToRad(-35.0)),
       face: [1, 0],
     })),
+    // lat 85.3・lon -60 から lon が増える向き（西）へ 3 つ並べる。北向き。間は 1m（北極の近くなので lon は 1 つで約 8.6° 進む）
+    ...Array.from({ length: 3 }, (_, i) => ({
+      lat: 85.3,
+      lon: -60.0 + i * THREE.MathUtils.radToDeg((BENCH_W + 1) / (R_C + LAND_LIFT)) / Math.cos(THREE.MathUtils.degToRad(85.3)),
+      face: [1, 0],
+    })),
   ]
   // まとめて描く（createBenchInstances）。影を落とす側（landmarkShadow と同じ、太陽の当たる x > 0）と落とさない側で 1 つずつ（描画 2 回）
   //   当たり判定は、ベンチと同じ置き場所・向き・倍率の空の Object3D（footprint だけ持つ）を場所ごとに置く
