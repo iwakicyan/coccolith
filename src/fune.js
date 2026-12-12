@@ -35,6 +35,7 @@ const BOARD_DIST = 2.5          // 乗り込む距離 (m)。ボートの真ん�
 const REARM_DIST = 6            // 降りたボートに、また乗り込めるようになる距離 (m)
 const TELEPORT_DIST = 20        // 乗っている間に 1 フレームでこれより動いたら、ワープとみなして降りる (m)
 const RIPPLE_GAP = 4            // 波紋を出す間隔 (s)
+const GLOW       = 0.1          // 自発光の強さ（面の色に対して）
 
 const _axis = new THREE.Vector3()
 const _side = new THREE.Vector3()
@@ -89,6 +90,11 @@ export function createFuneFloaters({ scene, count = 20, shoreCount = 4, height =
   }
 
   const inst = createFuneInstances(boats.length, { height })
+  // それぞれの面を自分の色（頂点の色）で GLOW だけ自発光させる
+  inst.mesh.material.emissive.setScalar(GLOW)
+  inst.mesh.material.onBeforeCompile = sh => {
+    sh.fragmentShader = sh.fragmentShader.replace('vec3 totalEmissiveRadiance = emissive;', 'vec3 totalEmissiveRadiance = emissive * vColor;')
+  }
   scene.add(inst.mesh)
   const _o = new THREE.Object3D()
 
