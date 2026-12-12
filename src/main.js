@@ -37,6 +37,7 @@ import { createBluedogWalkers } from './bluedog.js'
 import { createSneakerWalkers } from './sneaker.js'
 import { createAwadamaFloaters } from './awadama.js'
 import { createEbidoriFloaters } from './ebidori.js'
+import { createFuneFloaters } from './fune.js'
 import { createCoin } from './coin.js'
 import { createWaterRipples } from './waterRipple.js'
 import { addOceanWaves } from './oceanWaves.js'
@@ -1914,6 +1915,9 @@ const ebidoris = createEbidoriFloaters({
   },
 })
 
+// 折り紙のボート（my-3d-parts/landmark/fune.js。fune.js）: 高さ（底からマストのてっぺんまで）3m、星じゅうのランダムな海に 20 艘浮かべる（流れない）
+const funes = createFuneFloaters({ scene, count: 20, height: 3, getGround: groundAt, getSeaLevel: seaSurfaceHeight })
+
 // --- 水面にコインを投げ込む ----------------------------------
 // コインを持っているとき、近くの水面（カメラから WATER_REACH 以内・水深 WATER_MIN_DEPTH 以上）は手のカーソルになり、
 // 押すとコインが 1 枚減って、そこに水色の波紋（waterRipple.js）が 3 つ広がり、WATER_SUMMON_DELAY 秒後に泡玉が 1 つ浮かんでくる（10 種類からランダム。コインをくわえたのと氷はレアで 5% ずつ。awadama.js の summon）
@@ -2571,6 +2575,7 @@ function animate() {
     wanderRocks.update(Date.now())
     awadamas.update(dt, pDir)
     ebidoris.update(dt)
+    funes.update(dt)
     updateAmbientRipples(dt)
     waterRipples.update(dt)
     oceanWaves.update(now / 1000)
