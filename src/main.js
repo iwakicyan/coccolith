@@ -6,7 +6,7 @@ import { shotMode, startInOverview, applyStartPose, startWithLight, shotFrameRen
 import { vJoy, initJoysticks } from './joystick.js'
 import { createCompass, createVethIndicator } from './hud.js'
 import { initFullscreenButton } from './fullscreen.js'
-import { initSettings, showSettingsFor, handleInvert, invSign, moveSpeed, outdoorView } from './settings.js'
+import { initSettings, showSettingsFor, handleInvert, invSign, moveSpeed, walkK, outdoorView } from './settings.js'
 import { initHelp } from './help.js'
 import { takeGyroDelta } from './gyro.js'
 import { initVisitCounter } from './visitCounter.js'
@@ -1669,7 +1669,7 @@ function updateInterior(dt, now, joyYaw, joyPitch, gyroD) {
     gyroPitching = Math.abs(gyroD.pitch) > GYRO_STILL * dt
   }
   _iRight.crossVectors(iFwd, _iUp)   // 画面右
-  const step = INTERIOR_SPEED * moveSpeed.k * dt
+  const step = INTERIOR_SPEED * walkK(performance.now() / 1000) * dt
   const fbIn = (keys['KeyW'] ? 1 : 0) - (keys['KeyS'] ? 1 : 0) - vJoy.ly
   const lrIn = (keys['KeyD'] ? 1 : 0) - (keys['KeyA'] ? 1 : 0) + vJoy.lx
   if (Math.abs(fbIn) > 0.01) iPos.addScaledVector(iFwd,   step * Math.max(-1, Math.min(1, fbIn)))
@@ -2408,7 +2408,7 @@ function animate() {
   } else {
     // --- 通常モード: sabちゃん追従3人称 ---
     if (rideUnder) { pDir.applyQuaternion(rideUnder.delta).normalize(); pFwd.applyQuaternion(rideUnder.delta).normalize() }
-    const da = (SPEED * moveSpeed.k / R_C) * dt * (rasenOn ? RASEN_SPEED_K : 1) * (funes.riding ? RIDE_SPEED_K : 1)   // 螺旋階段の段の上・ボートに乗っている間はゆっくり
+    const da = (SPEED * walkK(now / 1000) / R_C) * dt * (rasenOn ? RASEN_SPEED_K : 1) * (funes.riding ? RIDE_SPEED_K : 1)   // 螺旋階段の段の上・ボートに乗っている間はゆっくり
 
     const backInv = outdoorView.fp ? handleInvert.outFp : handleInvert.back
     const turnIn = (keys['KeyQ'] ? 1 : 0) - (keys['KeyE'] ? 1 : 0) - joyYaw * invSign(backInv.x)

@@ -14,8 +14,13 @@ const STORAGE_KEY = 'coccolith.handleInvert'
 const SPEED_KEY   = 'coccolith.moveSpeed'
 const OUTVIEW_KEY = 'coccolith.outdoorFp'
 const MOVEMODE_KEY = 'coccolith.swipeOnly'
-// 移動速度の倍率の段。0.5〜1 と 1〜2 をそれぞれ 3 等分する（全部で 6 刻み・7 か所）
-const SPEED_STEPS = [0.5, 2/3, 5/6, 1, 4/3, 5/3, 2]
+// 移動速度の倍率の段。0.5〜1 と 1〜2 をそれぞれ 3 等分する（全部で 6 刻み・7 か所）。その左にアンダンテ（ANDANTE_K）
+//   アンダンテ: 屋外で 1.5 m/s（屋外の 1 倍は main.js の SPEED = 20 m/s）。ANDANTE_PERIOD ごとに ANDANTE_DIP の間だけ、なめらかにゆるめる（歩く足取り）
+const ANDANTE_K      = 1.5 / 20
+const ANDANTE_PERIOD = 0.6    // (s)
+const ANDANTE_DIP    = 0.2    // ゆるめている時間 (s)
+const ANDANTE_LOW    = 0.4    // いちばんゆるめたときの速さ（ふだんの速さに対して）
+const SPEED_STEPS = [ANDANTE_K, 0.5, 2/3, 5/6, 1, 4/3, 5/3, 2]
 
 const ICON_GEAR = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M13.27 6.82 L15.14 7.07 L15.14 8.93 L13.27 9.18 L12.56 10.89 L13.71 12.39 L12.39 13.71 L10.89 12.56 L9.18 13.27 L8.93 15.14 L7.07 15.14 L6.82 13.27 L5.11 12.56 L3.61 13.71 L2.29 12.39 L3.44 10.89 L2.73 9.18 L0.86 8.93 L0.86 7.07 L2.73 6.82 L3.44 5.11 L2.29 3.61 L3.61 2.29 L5.11 3.44 L6.82 2.73 L7.07 0.86 L8.93 0.86 L9.18 2.73 L10.89 3.44 L12.39 2.29 L13.71 3.61 L12.56 5.11Z"/><circle cx="8" cy="8" r="2.2"/></svg>'
 
@@ -34,6 +39,12 @@ const outdoorViewEls = []   // 「屋外の視点」の見出しと行（屋外�
 export const handleInvert = Object.fromEntries(VIEWS.map(v => [v.id, { x: false, y: false }]))
 // 移動速度の倍率（屋外・室内とも）。main.js が毎フレーム読む
 export const moveSpeed = { k: 1 }
+// 今の移動速度の倍率（t は秒）。アンダンテのときは ANDANTE_PERIOD ごとに ANDANTE_DIP の間だけゆるめる（半周期の sin で下げて戻す）
+export function walkK(t) {
+  if (moveSpeed.k !== ANDANTE_K) return moveSpeed.k
+  const p = (t % ANDANTE_PERIOD) - (ANDANTE_PERIOD - ANDANTE_DIP)
+  return p <= 0 ? ANDANTE_K : ANDANTE_K * (1 - (1 - ANDANTE_LOW) * Math.sin(Math.PI * p / ANDANTE_DIP))
+}
 // 屋外の視点（fp = true で主観、false で sabちゃんの後ろから）。main.js が毎フレーム読む
 export const outdoorView = { fp: false }
 // 移動のしかた（swipeOnly = true で、外で後ろからの視点のとき直進ボタンと右のハンドルを隠す）
@@ -141,11 +152,11 @@ export function initSettings(btn, panel, { onOutdoorView } = {}) {
   speedSlider.step = 1
   const speedVal = document.createElement('span')
   speedVal.className = 'set-val'
-  const fmtK = k => `×${Math.round(k * 100) / 100}`
+  const fmtK = k => k === ANDANTE_K ? 'andante' : `×${Math.round(k * 100) / 100}`
   const syncSpeed = () => {
     speedSlider.value = SPEED_STEPS.indexOf(moveSpeed.k)
     speedVal.textContent = fmtK(moveSpeed.k)
-    speedSlider.setAttribute('aria-valuetext', t('moveSpeedK', Math.round(moveSpeed.k * 100) / 100))
+    speedSlider.setAttribute('aria-valuetext', moveSpeed.k === ANDANTE_K ? 'andante' : t('moveSpeedK', Math.round(moveSpeed.k * 100) / 100))
   }
   speedSlider.addEventListener('input', () => {
     moveSpeed.k = SPEED_STEPS[Number(speedSlider.value)]
