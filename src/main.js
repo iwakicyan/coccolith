@@ -218,7 +218,7 @@ const LAMP_GLOW  = 1.0  // 点いているライトの頭の発光の強さ
 //   ライトと豆電球のうちいちばん近いものへ光源を付け替える（豆電球のときは暖色・弱め・近くだけ照らす。色・強さ・距離の切り替えはシェーダを作り直さない）
 const BULB_REACH = 20        // これより近い豆電球を点ける (m)
 const BULB_GLOW  = 1.0       // 点いている豆電球の発光の強さ
-const BULB_LIGHT_COLOR = 0xffb066
+const BULB_LIGHT_COLOR = 0xff8a4c
 const BULB_LIGHT_INT   = 60
 const BULB_LIGHT_DIST  = 15
 const lampLight = new THREE.PointLight(SAB_LIGHT_COLOR, 0, LAMP_DIST, 1.2)

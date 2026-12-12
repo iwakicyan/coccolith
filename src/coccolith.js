@@ -1012,7 +1012,7 @@ export function createCoccolith({ renderer = null } = {}) {
   // 屋根の豆電球（屋根の座標。ROOF_SCALE 倍になる）。暖色。消えているときは白っぽいガラスの色
   const ROOF_BULB_R = 0.14, ROOF_CORD = 0.15
   const roofBulbGeo = new THREE.SphereGeometry(ROOF_BULB_R, 10, 8).scale(1, 1.25, 1)
-  const roofBulbMat = new THREE.MeshLambertMaterial({ color: 0xfff1dc, emissive: 0xffa040, emissiveIntensity: 0 })
+  const roofBulbMat = new THREE.MeshLambertMaterial({ color: 0xfff1dc, emissive: 0xff7a30, emissiveIntensity: 0 })
   const roofCordMat = new THREE.MeshLambertMaterial({ color: 0x3a3028 })
   const ROOF_SINK = 1.0    // 支柱が地面に埋まる長さ (m)。部品のままだと 1.5 倍で約 1.64m 埋まるので、その分だけ屋根を持ち上げる
   for (const { lat, lon, face: [fn, fe], sink = BENCH_SINK, roof = false } of BENCH_SPOTS) {
