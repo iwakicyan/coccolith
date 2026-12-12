@@ -44,6 +44,13 @@ export function walkK(t) {
   if (!isAndante()) return moveSpeed.k
   return ANDANTE_K * (1 - (1 - ANDANTE_LOW) * walkDip(t))
 }
+// 足取りに合わせた、幅 width 秒のなめらかな山（0〜1）。山のてっぺんは walkDip のいちばん沈む時（ゆるめている間の真ん中）
+//   (1 + cos) / 2 の形なので、上り始め・下り終わりの動きが 0 からなめらか。width は ANDANTE_PERIOD 以下
+export function walkBump(t, width) {
+  const center = ANDANTE_PERIOD - ANDANTE_DIP / 2
+  const u = ((t - center) % ANDANTE_PERIOD + ANDANTE_PERIOD * 1.5) % ANDANTE_PERIOD - ANDANTE_PERIOD / 2   // 山のてっぺんからの時間（-周期/2〜周期/2）
+  return Math.abs(u) >= width / 2 ? 0 : (1 + Math.cos(2 * Math.PI * u / width)) / 2
+}
 // 移動速度がアンダンテか
 export const isAndante = () => moveSpeed.k === ANDANTE_K
 // 足取りの沈み（0〜1）。ANDANTE_PERIOD ごとの ANDANTE_DIP の間だけ、半周期の sin で 0 → 1 → 0。それ以外は 0（主観カメラの上下にも使う）
