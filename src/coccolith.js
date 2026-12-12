@@ -22,6 +22,7 @@ import { createLight01, createLight01Pole } from '../my-3d-parts/landmark/light0
 import { createHoisun, createHoason } from '../my-3d-parts/landmark/hoisun.js'
 import { createGojunoto } from '../my-3d-parts/landmark/gojunoto.js'
 import { createCakestand } from '../my-3d-parts/landmark/cakestand.js'
+import { createBabel } from '../my-3d-parts/landmark/babel.js'
 import { RASEN } from '../my-3d-parts/landmark/rasen.js'
 import { createRasenPair } from './rasenPair.js'
 import { createJihanki } from '../my-3d-parts/landmark/jihanki.js'
@@ -524,6 +525,36 @@ export function createCoccolith({ renderer = null } = {}) {
     halfW: cakestand.userData.footprint.halfW * cakestandWrapper.scale.x + 1,
     halfD: cakestand.userData.footprint.halfD * cakestandWrapper.scale.x + 1,
   }
+
+  // --- ランドマーク: バベルの塔 babel（山C のてっぺん。lat=-53.0, lon=-44.8） ------------
+  // ブリューゲルのバベルの塔をうんと簡略化した、らせんのスロープが巻き上がる塔（実寸。土台の半径 71m・4 段（いちばん下は平らな土台）・屋上 40m）
+  // 山C の頂上は半径 70m・高さ +20m の平らで、塔の縁はそこから少しはみ出す。土台の壁は地面の下へ 20m 伸ばしてあるので、全体を 2m めり込ませる
+  // 土台の東西南北の入り口（黒い板）は、地面に接する所に付ける。星の丸みと山の段で縁の地面は真ん中より低いので、地表にレイを飛ばして測った高さを渡す
+  // 当たり判定は土台の円。夜の側（x < 0）なので影は落とさない（landmarkShadow）
+  const BABEL_AT = { lat: -53.0, lon: -44.8 }
+  const BABEL_SINK = 2.0
+  const babelWrapper = new THREE.Group()
+  placeOnSurface(group, babelWrapper, BABEL_AT.lat, BABEL_AT.lon, R_C + LAND_LIFT + hillLiftAt(...dirOf(BABEL_AT.lat, BABEL_AT.lon).toArray()) - BABEL_SINK)
+  const babelRot = northAngle(babelWrapper)
+  const babelRay = new THREE.Raycaster()
+  const babelUp = new THREE.Vector3(0, 1, 0).applyQuaternion(babelWrapper.quaternion)
+  surface.updateMatrixWorld()
+  const babel = createBabel({
+    // 塔のローカルの (x, z) → group の中の位置 → その真上から地表へレイ → 地面の点の、塔のローカルの高さ
+    groundY: (x, z) => {
+      const p = new THREE.Vector3(x, 0, z).applyAxisAngle(new THREE.Vector3(0, 1, 0), babelRot)
+        .applyQuaternion(babelWrapper.quaternion).add(babelWrapper.position)
+      const d = p.normalize()
+      babelRay.set(d.clone().multiplyScalar(R_C * 2), d.clone().negate())
+      const hit = babelRay.intersectObject(surface)[0]
+      return hit ? hit.point.sub(babelWrapper.position).dot(babelUp) : 0
+    },
+  })
+  babelWrapper.add(babel)
+  babel.rotation.y = babelRot
+  landmarkShadow(babel, babelWrapper)
+  colliders.push(babel)
+  mergeStatic(babel)
 
   // --- ランドマーク: 螺旋階段 rasen ×2 (lat=50.0, lon=-70.0 と lat=24.0, lon=-110.0) と、踊り場どうしを渡す板 ------------
   // 実寸（高さ 80m・踏み板の外半径 8m・1 段 約 0.3m）。地面に 0.3m めり込ませる
