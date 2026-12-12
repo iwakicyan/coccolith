@@ -42,8 +42,12 @@ export const moveSpeed = { k: 1 }
 // 今の移動速度の倍率（t は秒）。アンダンテのときは ANDANTE_PERIOD ごとに ANDANTE_DIP の間だけゆるめる（半周期の sin で下げて戻す）
 export function walkK(t) {
   if (moveSpeed.k !== ANDANTE_K) return moveSpeed.k
+  return ANDANTE_K * (1 - (1 - ANDANTE_LOW) * walkDip(t))
+}
+// 足取りの沈み（0〜1）。ANDANTE_PERIOD ごとの ANDANTE_DIP の間だけ、半周期の sin で 0 → 1 → 0。それ以外は 0（主観カメラの上下にも使う）
+export function walkDip(t) {
   const p = (t % ANDANTE_PERIOD) - (ANDANTE_PERIOD - ANDANTE_DIP)
-  return p <= 0 ? ANDANTE_K : ANDANTE_K * (1 - (1 - ANDANTE_LOW) * Math.sin(Math.PI * p / ANDANTE_DIP))
+  return p <= 0 ? 0 : Math.sin(Math.PI * p / ANDANTE_DIP)
 }
 // 屋外の視点（fp = true で主観、false で sabちゃんの後ろから）。main.js が毎フレーム読む
 export const outdoorView = { fp: false }
