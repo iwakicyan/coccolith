@@ -1004,8 +1004,8 @@ export function createCoccolith({ renderer = null } = {}) {
   //   benchSeats: 場所ごとに、ベンチと同じ置き場所・向き・倍率の空の Object3D（原点=ベンチの底面の真ん中・ローカル +Z が正面）
   const benchHits = [], benchSeats = [], benchMeshes = []
   let roofNo = 0
-  const ROOF_SCALE = 2     // 屋根の倍率（部品は板 5.5×3m → 11×6m）
-  const ROOF_SINK = 1.5    // 支柱が地面に埋まる長さ (m)。部品のままだと 2 倍で約 2.19m 埋まるので、その分だけ屋根を持ち上げる
+  const ROOF_SCALE = 1.5   // 屋根の倍率（部品は板 5.5×3m → 8.25×4.5m）
+  const ROOF_SINK = 1.0    // 支柱が地面に埋まる長さ (m)。部品のままだと 1.5 倍で約 1.64m 埋まるので、その分だけ屋根を持ち上げる
   for (const { lat, lon, face: [fn, fe], sink = BENCH_SINK, roof = false } of BENCH_SPOTS) {
     const wrapper = new THREE.Group()
     const hit = new THREE.Object3D(); hit.name = 'ベンチの座る所'
