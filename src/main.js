@@ -6,7 +6,7 @@ import { shotMode, startInOverview, applyStartPose, startWithLight, shotFrameRen
 import { vJoy, initJoysticks } from './joystick.js'
 import { createCompass, createVethIndicator } from './hud.js'
 import { initFullscreenButton } from './fullscreen.js'
-import { initSettings, showSettingsFor, handleInvert, invSign, moveSpeed, walkK, walkDip, outdoorView } from './settings.js'
+import { initSettings, showSettingsFor, handleInvert, invSign, moveSpeed, walkK, walkDip, isAndante, outdoorView } from './settings.js'
 import { initHelp } from './help.js'
 import { takeGyroDelta } from './gyro.js'
 import { initVisitCounter } from './visitCounter.js'
@@ -826,13 +826,13 @@ const INTERIOR_BODY_R  = 0.6   // 室内の当たり判定半径 (m)（狭い扉
 const INTERIOR_LIFT    = 0.5   // 室内で sabちゃんを床から浮かせる高さ (m)（床にめり込んで見えないように）
 const SAB_HEIGHT       = 8.35 * SAB_SCALE
 const FP_EYE_H         = 1.5   // 主観モードの目の高さ (m)（屋外は地面から）
-// 主観モードで歩いている間、足取り（settings.js の walkDip。0.6 秒ごとに 0.2 秒）に合わせて目の高さを下げて戻す。幅は目の高さの FP_BOB（10% で 0.15m）
+// 主観モードで、移動速度がアンダンテのときに歩いている間、足取り（settings.js の walkDip。0.6 秒ごとに 0.2 秒）に合わせて目の高さを下げて戻す。幅は目の高さの FP_BOB（10% で 0.15m）
 //   歩き出し・止まりで急に動かないよう、歩いている度合いを FP_BOB_TAU 秒でなめらかにする。屋外・室内とも
 const FP_BOB     = 0.1
 const FP_BOB_TAU = 0.15   // (s)
 let fpBobK = 0
 function fpBob(moveIn, dt) {
-  fpBobK += (Math.min(1, moveIn) - fpBobK) * (1 - Math.exp(-dt / FP_BOB_TAU))
+  fpBobK += ((isAndante() ? Math.min(1, moveIn) : 0) - fpBobK) * (1 - Math.exp(-dt / FP_BOB_TAU))
   return -FP_EYE_H * FP_BOB * fpBobK * walkDip(performance.now() / 1000)
 }
 const FP_PITCH_MAX     = 1.2   // 主観モードの見上げ・見下ろし上限 (rad)

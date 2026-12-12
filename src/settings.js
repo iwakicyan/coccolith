@@ -41,9 +41,11 @@ export const handleInvert = Object.fromEntries(VIEWS.map(v => [v.id, { x: false,
 export const moveSpeed = { k: 1 }
 // 今の移動速度の倍率（t は秒）。アンダンテのときは ANDANTE_PERIOD ごとに ANDANTE_DIP の間だけゆるめる（半周期の sin で下げて戻す）
 export function walkK(t) {
-  if (moveSpeed.k !== ANDANTE_K) return moveSpeed.k
+  if (!isAndante()) return moveSpeed.k
   return ANDANTE_K * (1 - (1 - ANDANTE_LOW) * walkDip(t))
 }
+// 移動速度がアンダンテか
+export const isAndante = () => moveSpeed.k === ANDANTE_K
 // 足取りの沈み（0〜1）。ANDANTE_PERIOD ごとの ANDANTE_DIP の間だけ、半周期の sin で 0 → 1 → 0。それ以外は 0（主観カメラの上下にも使う）
 export function walkDip(t) {
   const p = (t % ANDANTE_PERIOD) - (ANDANTE_PERIOD - ANDANTE_DIP)
