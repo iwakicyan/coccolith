@@ -1004,6 +1004,7 @@ export function createCoccolith({ renderer = null } = {}) {
   //   benchSeats: 場所ごとに、ベンチと同じ置き場所・向き・倍率の空の Object3D（原点=ベンチの底面の真ん中・ローカル +Z が正面）
   const benchHits = [], benchSeats = [], benchMeshes = []
   let roofNo = 0
+  const ROOF_SCALE = 1.5   // 屋根の倍率（部品は板 5.5×3m・地面から板の上まで約 2.6m）
   for (const { lat, lon, face: [fn, fe], sink = BENCH_SINK, roof = false } of BENCH_SPOTS) {
     const wrapper = new THREE.Group()
     const hit = new THREE.Object3D(); hit.name = 'ベンチの座る所'
@@ -1018,6 +1019,7 @@ export function createCoccolith({ renderer = null } = {}) {
     benchHits.push({ m: new THREE.Matrix4().multiplyMatrices(wrapper.matrix, hit.matrix), cast: wrapper.position.x > 0 })
     if (roof) {
       // 屋根：ベンチの真ん中の真上に、梁がベンチの長い辺（ローカル X）と平行になるように置く。地面の高さに置く（支柱の下は地面に埋まる）
+      //   ROOF_SCALE 倍にする（支柱はベンチの真ん中から長い辺の向きに ±2.66 × ROOF_SCALE m）
       //   板の色は屋根ごとに違うパステルカラー（色相を黄金比ずつずらす。彩度・明るさは randomPastel と同じくらい）
       //   当たり判定はない（ベンチと同じ。支柱は細いので通り抜ける）
       const roofWrapper = new THREE.Group()
@@ -1026,6 +1028,7 @@ export function createCoccolith({ renderer = null } = {}) {
       roofWrapper.add(yane)
       placeOnSurface(group, roofWrapper, lat, lon, R_C + LAND_LIFT)
       yane.rotation.y = hit.rotation.y - YANE_BEAM_ANGLE
+      yane.scale.setScalar(ROOF_SCALE)
       landmarkShadow(yane, roofWrapper)
     }
   }
