@@ -833,7 +833,8 @@ const FP_BOB_TAU = 0.15   // (s)
 let fpBobK = 0
 function fpBob(moveIn, dt) {
   fpBobK += ((isAndante() ? Math.min(1, moveIn) : 0) - fpBobK) * (1 - Math.exp(-dt / FP_BOB_TAU))
-  return -FP_EYE_H * FP_BOB * fpBobK * walkDip(performance.now() / 1000)
+  const d = walkDip(performance.now() / 1000)
+  return -FP_EYE_H * FP_BOB * fpBobK * d * d   // 2 乗して、下がり始め・戻り終わりの動きを 0 からなめらかに
 }
 const FP_PITCH_MAX     = 1.2   // 主観モードの見上げ・見下ろし上限 (rad)
 const GYRO_STILL       = 0.05  // ジャイロの回る速さがこれ (rad/s) 以下なら止まっているとみなす（手ぶれで絵への吸い付きが外れないように）
