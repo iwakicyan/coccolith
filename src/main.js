@@ -1901,23 +1901,30 @@ const awadamas = createAwadamaFloaters({
 // えびどり（my-3d-parts/parts/ebidori.js の浮き輪の鳥。ebidori.js）: 高さ 2.5m、星じゅうのランダムな海に 26 匹浮かべて、泳がせる
 const EBIDORI_RIPPLE_FAR = 120   // (m)
 const _ebFrustum = new THREE.Frustum(), _ebPM = new THREE.Matrix4()
+// 波紋を出してよい点か（カメラの視界の中・EBIDORI_RIPPLE_FAR 以内。えびどりと折り紙のボートで使う）
+const isRippleVisible = p => {
+  if (transitioning || overviewMode || interior || viewCut) return false
+  if (p.distanceTo(camera.position) > EBIDORI_RIPPLE_FAR) return false
+  _ebFrustum.setFromProjectionMatrix(_ebPM.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse))
+  return _ebFrustum.containsPoint(p)
+}
 const ebidoris = createEbidoriFloaters({
   scene, count: 26, height: 2.5, radius: R_C,
   getGround: groundAt,
   getSeaLevel: seaSurfaceHeight,
   // 1 匹ずつ 1 分に 1 回、見えていれば（カメラの視界の中・EBIDORI_RIPPLE_FAR 以内）えびどりのまわりに波紋を広げる（浮き輪より大きく）
   onRipple: p => waterRipples.spawn(p, { rings: 1, rEnd: 4.5, life: 2.4, opacity: 0.5 }),
-  isVisible: p => {
-    if (transitioning || overviewMode || interior || viewCut) return false
-    if (p.distanceTo(camera.position) > EBIDORI_RIPPLE_FAR) return false
-    _ebFrustum.setFromProjectionMatrix(_ebPM.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse))
-    return _ebFrustum.containsPoint(p)
-  },
+  isVisible: isRippleVisible,
 })
 
 // 折り紙のボート（my-3d-parts/landmark/fune.js。fune.js）: 高さ（底からマストのてっぺんまで）4m、星じゅうのランダムな海に 20 艘浮かべて、舳先の向きへ流す
-//   半分は岸に着いた状態で出る。sabちゃんが近づくと乗り込み、ふだんの操作でボートごと進む（速さは RIDE_SPEED_K 倍）。浅瀬へ進むと降りる
-const funes = createFuneFloaters({ scene, count: 20, height: 4, radius: R_C, getGround: groundAt, getSeaLevel: seaSurfaceHeight })
+//   ほかに 4 艘、岸に着いた状態で出る（合わせて 24 艘）。1 艘ずつ 4 秒に 1 回、見えていればボートのまわりに波紋を広げる（えびどりより大きく）
+//   sabちゃんが近づくと乗り込み、ふだんの操作でボートごと進む（速さは RIDE_SPEED_K 倍）。浅瀬へ進むと降りる
+const funes = createFuneFloaters({
+  scene, count: 20, shoreCount: 4, height: 4, radius: R_C, getGround: groundAt, getSeaLevel: seaSurfaceHeight,
+  onRipple: p => waterRipples.spawn(p, { rings: 1, rEnd: 7, life: 2.8, opacity: 0.5 }),
+  isVisible: isRippleVisible,
+})
 const sabForFune = { dir: pDir, fwd: pFwd }
 const FUNE_STEP_TAU = 0.3   // (s)
 let funeWasRiding = false, funeGroundPrev = null, funeStepOffset = 0

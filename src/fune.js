@@ -3,7 +3,7 @@ import { createFuneInstances, FUNE_HEIGHT } from '../my-3d-parts/landmark/fune.j
 
 // ============================================================
 //  折り紙のボート（my-3d-parts/landmark/fune.js）を海に浮かべて、舳先の向きへ流す。sabちゃんが乗って進められる
-//  出る場所: 星じゅうのランダムな、水深が MIN_DEPTH 以上の海。半分（SHORE_SHARE）は岸に着いた状態（水深 MIN_DEPTH〜+SHORE_BAND の浅い所）で出る
+//  出る場所: 星じゅうのランダムな、水深が MIN_DEPTH 以上の海。count 艘は流れている状態で、shoreCount 艘は岸に着いた状態（水深 MIN_DEPTH〜+SHORE_BAND の浅い所）で出る
 //  全部をまとめて描く（createFuneInstances。InstancedMesh 1 つで、何個でも描画 1 回）。影は落とさない
 //  浮き方: 船体の底を海面から DRAFT（船体の縁までの高さに対して）だけ沈め、上下にゆらゆら・少し傾く（1 艘ずつ拍子をずらす）
 //  流れ方: 舳先（ボートのローカル +Z）の向きへ SPEED で進み、向きは少しずつふらふら変える
@@ -14,10 +14,10 @@ import { createFuneInstances, FUNE_HEIGHT } from '../my-3d-parts/landmark/fune.j
 //    降りたボートには、いちど REARM_DIST より離れるまで乗り込まない（降りた所ですぐ乗り直さないように）
 //    ワープ（JUMP・施設の出入りなど）で 1 フレームに TELEPORT_DIST より動いたら、ボートはその場に残って降りたことにする
 //  海面の高さは毎フレーム getSeaLevel で測る（潮で動くので）。前の浅瀬は SHALLOW_CHECK ごとに見る
+//  波紋: 1 艘ずつ RIPPLE_GAP ごとに（拍子はばらばら）、isVisible(point) が true なら onRipple(point) を呼ぶ（point は海面の上の、ボートの真下の点）
 // ============================================================
 
 const MIN_DEPTH  = 1.5          // 浮いていられる水深の下限 (m)
-const SHORE_SHARE = 0.5         // 岸に着いた状態で出る割合
 const SHORE_BAND = 1.0          // 岸に着いた状態で出る所の水深の幅 (m)。MIN_DEPTH 〜 MIN_DEPTH + これ
 const DRAFT      = 0.3          // 沈める深さ（船体の高さ＝底から縁までに対して）
 const HULL_H     = 0.62         // 船体の高さ（モデル単位。fune.js の FUNE_LAYOUT の縁 0.6 × 1.032）
@@ -34,6 +34,7 @@ export const RIDE_SPEED_K = 0.4 // 乗っている間の進む速さ（sabちゃ
 const BOARD_DIST = 2.5          // 乗り込む距離 (m)。ボートの真ん中から
 const REARM_DIST = 6            // 降りたボートに、また乗り込めるようになる距離 (m)
 const TELEPORT_DIST = 20        // 乗っている間に 1 フレームでこれより動いたら、ワープとみなして降りる (m)
+const RIPPLE_GAP = 4            // 波紋を出す間隔 (s)
 
 const _axis = new THREE.Vector3()
 const _side = new THREE.Vector3()
@@ -50,9 +51,10 @@ function move(dir, v, dist, radius, out = new THREE.Vector3()) {
 }
 const tangent = (v, dir) => v.addScaledVector(dir, -v.dot(dir)).normalize()
 
-// count: 数 / height: 高さ（底からマストのてっぺんまで, m）/ radius: 星の半径 (m)
+// count: 流れている状態で出る数 / shoreCount: 岸に着いた状態で出る数 / height: 高さ（底からマストのてっぺんまで, m）/ radius: 星の半径 (m)
 // getGround(dir)・getSeaLevel(dir): その向きの地面・海面の高さ（星の中心から m）
-export function createFuneFloaters({ scene, count = 20, height = 4, radius, getGround, getSeaLevel }) {
+// onRipple(point): 波紋を出す（null なら出さない）/ isVisible(point): その点が見えているか（見えていなければその回は出さない）
+export function createFuneFloaters({ scene, count = 20, shoreCount = 4, height = 4, radius, getGround, getSeaLevel, onRipple = null, isVisible = () => true }) {
   const k = height / FUNE_HEIGHT                   // モデル単位 → m
   const sink = DRAFT * HULL_H * k
   const depth = dir => getSeaLevel(dir) - getGround(dir)
@@ -70,8 +72,8 @@ export function createFuneFloaters({ scene, count = 20, height = 4, radius, getG
   }
 
   const boats = []
-  for (let i = 0; i < count; i++) {
-    const shore = i < count * SHORE_SHARE
+  for (let i = 0; i < count + shoreCount; i++) {
+    const shore = i < shoreCount
     const dir = new THREE.Vector3()
     let ok = false
     for (let n = 0; n < (shore ? 2000 : 200) && !ok; n++) {
@@ -82,7 +84,8 @@ export function createFuneFloaters({ scene, count = 20, height = 4, radius, getG
     if (!ok) continue
     const fwd = shore ? faceDeepest(dir, new THREE.Vector3()) : tangent(new THREE.Vector3().randomDirection(), dir)
     boats.push({ dir, fwd, turn: (Math.random() * 2 - 1) * WANDER, seed: Math.random() * 10,
-      check: Math.random() * SHALLOW_CHECK, moor: shore ? randMoor() : 0, armed: true })
+      check: Math.random() * SHALLOW_CHECK, moor: shore ? randMoor() : 0, armed: true,
+      ripple: 1 + Math.random() * (RIPPLE_GAP - 1) })   // 最初の 1 秒は出さない（作った直後の update(0) で出さないように）
   }
 
   const inst = createFuneInstances(boats.length, { height })
@@ -153,6 +156,13 @@ export function createFuneFloaters({ scene, count = 20, height = 4, radius, getG
       _o.quaternion.multiply(_q.setFromAxisAngle(X, tilt * Math.sin(s * 0.7 + 1)))
       _o.quaternion.multiply(_q.setFromAxisAngle(Z, tilt * Math.sin(s * 0.9 + 2)))
       _o.position.copy(b.dir).multiplyScalar(floorOf(b, s))
+
+      // 波紋：RIPPLE_GAP ごとに、見えていれば出す
+      if (onRipple && (b.ripple -= dt) <= 0) {
+        b.ripple += RIPPLE_GAP
+        const p = _ahead.copy(b.dir).multiplyScalar(getSeaLevel(b.dir))
+        if (isVisible(p)) onRipple(p.clone())
+      }
       _o.updateMatrix()
       inst.set(i, _o.matrix)
     }
