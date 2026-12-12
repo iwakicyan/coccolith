@@ -1915,8 +1915,8 @@ const ebidoris = createEbidoriFloaters({
   },
 })
 
-// 折り紙のボート（my-3d-parts/landmark/fune.js。fune.js）: 高さ（底からマストのてっぺんまで）3m、星じゅうのランダムな海に 20 艘浮かべる（流れない）
-const funes = createFuneFloaters({ scene, count: 20, height: 3, getGround: groundAt, getSeaLevel: seaSurfaceHeight })
+// 折り紙のボート（my-3d-parts/landmark/fune.js。fune.js）: 高さ（底からマストのてっぺんまで）4m、星じゅうのランダムな海に 20 艘浮かべて、舳先の向きへ流す
+const funes = createFuneFloaters({ scene, count: 20, height: 4, radius: R_C, getGround: groundAt, getSeaLevel: seaSurfaceHeight })
 
 // --- 水面にコインを投げ込む ----------------------------------
 // コインを持っているとき、近くの水面（カメラから WATER_REACH 以内・水深 WATER_MIN_DEPTH 以上）は手のカーソルになり、
