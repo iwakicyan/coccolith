@@ -2152,7 +2152,7 @@ const birdFlocks = [
   createBirdFlock({ scene, eda: edaBranch, count: 36, length: 5, set: 0, seed: 1 }),   // 白い鳥（とまり場所の組 0 は 36 か所）
   createBirdFlock({ scene, eda: edaBranch, count: 24, length: 3, set: 1, seed: 2,      // 青い鳥（頭・翼・尾羽）。とまり場所の組 1 は 24 か所
     colors: { '頭': BIRD_BLUE, '翼': BIRD_BLUE, '尾羽': BIRD_BLUE } }),
-  createBirdFlock({ scene, eda: edaBranch, count: 26, length: 3, set: 2, seed: 3,      // ピンクの鳥（頭・翼・尾羽）。脇枝・先の二股にとまる（とまり場所の組 2 は 32 か所）
+  createBirdFlock({ scene, eda: edaBranch, count: 32, length: 3, set: 2, seed: 3,      // ピンクの鳥（頭・翼・尾羽）。脇枝・先の二股にとまる（とまり場所の組 2 は 32 か所）
     colors: { '頭': BIRD_PINK, '翼': BIRD_PINK, '尾羽': BIRD_PINK } }),
 ]
 
