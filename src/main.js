@@ -122,7 +122,7 @@ scene.add(ambient)
 
 
 // --- 天体 ---------------------------------------------------
-const { group: coccolith, terrainMeshes, oceanMesh, colliders, lamps, coinSlot, flowerStand, jihankis, rasenPair, benchSeats, benchMeshes } = createCoccolith({ renderer })
+const { group: coccolith, terrainMeshes, oceanMesh, colliders, lamps, roofBulbs, coinSlot, flowerStand, jihankis, rasenPair, benchSeats, benchMeshes } = createCoccolith({ renderer })
 terrainMeshes.forEach(m => m.receiveShadow = true)
 // 地形に当たり判定の索引（BVH。three-mesh-bvh）をつけ、地面を測るレイキャストで三角形を総当たりしないようにする
 // （1 回 0.4ms → 0.008ms。索引を作るのは起動時に 6ms ほど）
@@ -214,20 +214,40 @@ _sabHeadGroup?.add(lightIcon)
 const LAMP_REACH = 50   // これより近いライトだけ点ける (m)
 const LAMP_DIST  = 50   // 光の届く距離 (m)
 const LAMP_GLOW  = 1.0  // 点いているライトの頭の発光の強さ
+// 屋根の豆電球（coccolith.js の roofBulbs）も同じ光源を使う：sabちゃんから BULB_REACH 以内の豆電球は光り、
+//   ライトと豆電球のうちいちばん近いものへ光源を付け替える（豆電球のときは暖色・弱め・近くだけ照らす。色・強さ・距離の切り替えはシェーダを作り直さない）
+const BULB_REACH = 20        // これより近い豆電球を点ける (m)
+const BULB_GLOW  = 1.0       // 点いている豆電球の発光の強さ
+const BULB_LIGHT_COLOR = 0xffb066
+const BULB_LIGHT_INT   = 60
+const BULB_LIGHT_DIST  = 15
 const lampLight = new THREE.PointLight(SAB_LIGHT_COLOR, 0, LAMP_DIST, 1.2)
 coccolith.add(lampLight)
 let litLamp = null
+const litBulbs = new Set()
 function updateLampLight(sabPos) {
   let best = null, bestD = LAMP_REACH * LAMP_REACH
   for (const lamp of lamps) {
     const d = lamp.pos.distanceToSquared(sabPos)
     if (d < bestD) { bestD = d; best = lamp }
   }
+  for (const bulb of roofBulbs) {
+    const d = bulb.pos.distanceToSquared(sabPos)
+    const on = d < BULB_REACH * BULB_REACH
+    if (on !== litBulbs.has(bulb)) {
+      bulb.glow.emissiveIntensity = on ? BULB_GLOW : 0
+      if (on) litBulbs.add(bulb); else litBulbs.delete(bulb)
+    }
+    if (on && d < bestD) { bestD = d; best = bulb }
+  }
   if (best === litLamp) return
-  if (litLamp?.glow) litLamp.glow.emissiveIntensity = 0
-  if (best?.glow) best.glow.emissiveIntensity = LAMP_GLOW
+  const isBulb = roofBulbs.includes(best)
+  if (litLamp?.glow && !roofBulbs.includes(litLamp)) litLamp.glow.emissiveIntensity = 0
+  if (best?.glow && !isBulb) best.glow.emissiveIntensity = LAMP_GLOW
   if (best) lampLight.position.copy(best.pos)
-  lampLight.intensity = best ? SAB_LIGHT_INT : 0
+  lampLight.color.set(isBulb ? BULB_LIGHT_COLOR : SAB_LIGHT_COLOR)
+  lampLight.distance = isBulb ? BULB_LIGHT_DIST : LAMP_DIST
+  lampLight.intensity = best ? (isBulb ? BULB_LIGHT_INT : SAB_LIGHT_INT) : 0
   litLamp = best
 }
 
@@ -2579,6 +2599,7 @@ const _sabShine = new Set()
 sabchan.group.traverse(o => { if (o.material?.isMeshPhongMaterial) _sabShine.add(o.material) })
 const _toLambert = toLambert(scene, m => m.metalness >= 0.5 || _sabShine.has(m))
 for (const lamp of lamps) lamp.glow = _toLambert.get(lamp.glow) ?? lamp.glow   // ライトの頭の発光は updateLampLight で点け消しする
+for (const bulb of roofBulbs) bulb.glow = _toLambert.get(bulb.glow) ?? bulb.glow   // 屋根の豆電球も同じ
 scene.traverse(o => { if (o.userData.noSun) ignoreSun(o) })   // 夜の側の森は太陽の光を受けない（lambert.js）
 shareEmissiveVColor(scene)   // 「頂点の色で光らせる」パッチを書き方の違いによらず 1 つのシェーダーにする（lambert.js）
 
