@@ -931,7 +931,7 @@ export function createCoccolith({ renderer = null } = {}) {
   // 横幅 BENCH_W (m)（高さはその約 0.35 倍）。地面に BENCH_SINK (m) めり込ませる
   //   向き face: 正面（ローカル +Z）を向ける方角。[lat の増える向き, lon の増える向き]。ここでの東は lon が減る向き（コンパスの E とは逆）
   //   sink があればその場所だけ BENCH_SINK の代わりにその量 (m) 沈める
-  //   roof: true の所は、ベンチの上に屋根（my-3d-parts/landmark/yane.js）をかける（昼の側の、1 つだけで置いてあるベンチ）
+  //   roof: true の所は、ベンチの上に屋根（my-3d-parts/landmark/yane.js）をかける（1 つだけで置いてあるベンチ。lat 54.6・lon -170.6 は除く）
   const BENCH_W = 3.5, BENCH_SINK = 1.0
   const BENCH_SPOTS = [
     { lat: 41.619, lon: 167.423, face: [0, -1], roof: true },   // 東向き（lat 42.4・lon 167 から西（lon が増える向き）へ 2m・南へ 5m）
@@ -945,17 +945,17 @@ export function createCoccolith({ renderer = null } = {}) {
       face: [0, 1],
     })),
     { lat: -3.7, lon: 117.6, face: [-1, 0], roof: true },      // 南向き
-    { lat: 40.0, lon: 24.3, face: [1, 0] },        // 北向き
-    { lat: 16.0, lon: -44.7, face: [0, 1] },       // 西向き（lon が増える向き）
-    { lat: -3.7, lon: 23.0, face: [-1, 0] },       // 南向き
-    { lat: -42.6, lon: 12.5, face: [0, -1] },      // 東向き（lon が減る向き）
-    { lat: 63.5, lon: 67.0, face: [1, 0] },        // 北向き
+    { lat: 40.0, lon: 24.3, face: [1, 0], roof: true },        // 北向き
+    { lat: 16.0, lon: -44.7, face: [0, 1], roof: true },       // 西向き（lon が増える向き）
+    { lat: -3.7, lon: 23.0, face: [-1, 0], roof: true },       // 南向き
+    { lat: -42.6, lon: 12.5, face: [0, -1], roof: true },      // 東向き（lon が減る向き）
+    { lat: 63.5, lon: 67.0, face: [1, 0], roof: true },        // 北向き
     { lat: 54.595, lon: -170.558, face: [0, -1] }, // 東向き（lon が減る向き）（lat 56・lon -170 から東（lon が減る向き）へ 2m・南へ 9m）
-    { lat: 42.7, lon: -5.7, face: [0, -1] },       // 東向き（lon が減る向き）
+    { lat: 42.7, lon: -5.7, face: [0, -1], roof: true },       // 東向き（lon が減る向き）
     { lat: 42.7, lon: -116.0, face: [0, 1], roof: true },      // 西向き（lon が増える向き）
     { lat: -10.0, lon: 164.0, face: [1, 0], roof: true },      // 北向き
-    { lat: 58.0, lon: -57.0, face: [-1, 0] },      // 南向き
-    { lat: 49.0, lon: 17.5, face: [0, 1] },        // 西向き（lon が増える向き）
+    { lat: 58.0, lon: -57.0, face: [-1, 0], roof: true },      // 南向き
+    { lat: 49.0, lon: 17.5, face: [0, 1], roof: true },        // 西向き（lon が増える向き）
     // lat -4.4・lon -52 から東（lon が減る向き）へ 6 つ並べる。南向き。間を 1m あける（中心どうしはベンチの横幅 BENCH_W + 1m）
     ...Array.from({ length: 6 }, (_, i) => ({
       lat: -4.4,
@@ -1003,7 +1003,10 @@ export function createCoccolith({ renderer = null } = {}) {
   //   上に乗れる（当たり判定は置かない）。乗る高さは main.js がベンチのメッシュ（benchMeshes）を測り、真ん中へ吸い付かせる
   //   benchSeats: 場所ごとに、ベンチと同じ置き場所・向き・倍率の空の Object3D（原点=ベンチの底面の真ん中・ローカル +Z が正面）
   const benchHits = [], benchSeats = [], benchMeshes = []
-  let roofNo = 0
+  // 屋根の色の番号：昼の側（x > 0、つまり |lon| > 90）を先に 0, 1, …、夜の側はその続き（夜の側を足したときに昼の側の色を変えないため）
+  const isDaySpot = lon => Math.cos(THREE.MathUtils.degToRad(lon)) < 0
+  const dayRoofs = BENCH_SPOTS.filter(b => b.roof && isDaySpot(b.lon)).length
+  let dayRoofNo = 0, nightRoofNo = 0
   const ROOF_SCALE = 1.5   // 屋根の倍率（部品は板 5.5×3m → 8.25×4.5m）
   const ROOF_SINK = 1.0    // 支柱が地面に埋まる長さ (m)。部品のままだと 1.5 倍で約 1.64m 埋まるので、その分だけ屋根を持ち上げる
   for (const { lat, lon, face: [fn, fe], sink = BENCH_SINK, roof = false } of BENCH_SPOTS) {
@@ -1024,7 +1027,8 @@ export function createCoccolith({ renderer = null } = {}) {
       //   板の色は屋根ごとに違うパステルカラー（色相を黄金比ずつずらす。彩度・明るさは randomPastel と同じくらい）
       //   当たり判定はない（ベンチと同じ。支柱は細いので通り抜ける）
       const roofWrapper = new THREE.Group()
-      const hue = (0.55 + roofNo++ * 0.618034) % 1
+      const roofNo = isDaySpot(lon) ? dayRoofNo++ : dayRoofs + nightRoofNo++
+      const hue = (0.55 + roofNo * 0.618034) % 1
       const yane = createYane({ boardColor: '#' + new THREE.Color().setHSL(hue, 0.7, 0.79, THREE.SRGBColorSpace).getHexString() })
       roofWrapper.add(yane)
       placeOnSurface(group, roofWrapper, lat, lon, R_C + LAND_LIFT + (-YANE_POST_BOTTOM * ROOF_SCALE - ROOF_SINK))
