@@ -26,7 +26,7 @@ import { RASEN } from '../my-3d-parts/landmark/rasen.js'
 import { createRasenPair } from './rasenPair.js'
 import { createJihanki } from '../my-3d-parts/landmark/jihanki.js'
 import { createBenchInstances, BENCH_BOUNDS } from '../my-3d-parts/landmark/bench.js'
-import { createYane, YANE_BEAM_ANGLE } from '../my-3d-parts/landmark/yane.js'
+import { createYane, YANE_BEAM_ANGLE, YANE_POST_BOTTOM } from '../my-3d-parts/landmark/yane.js'
 import { createMujin } from '../my-3d-parts/landmark/mujin.js'
 import { mergeStatic } from '../my-3d-parts/parts/mergeStatic.js'
 import { addDoorGlow, addGroundGlow, addArchDoorGlow } from './doorGlow.js'
@@ -1004,7 +1004,8 @@ export function createCoccolith({ renderer = null } = {}) {
   //   benchSeats: 場所ごとに、ベンチと同じ置き場所・向き・倍率の空の Object3D（原点=ベンチの底面の真ん中・ローカル +Z が正面）
   const benchHits = [], benchSeats = [], benchMeshes = []
   let roofNo = 0
-  const ROOF_SCALE = 1.5   // 屋根の倍率（部品は板 5.5×3m・地面から板の上まで約 2.6m）
+  const ROOF_SCALE = 2     // 屋根の倍率（部品は板 5.5×3m → 11×6m）
+  const ROOF_SINK = 1.5    // 支柱が地面に埋まる長さ (m)。部品のままだと 2 倍で約 2.19m 埋まるので、その分だけ屋根を持ち上げる
   for (const { lat, lon, face: [fn, fe], sink = BENCH_SINK, roof = false } of BENCH_SPOTS) {
     const wrapper = new THREE.Group()
     const hit = new THREE.Object3D(); hit.name = 'ベンチの座る所'
@@ -1018,7 +1019,7 @@ export function createCoccolith({ renderer = null } = {}) {
     benchSeats.push(hit)
     benchHits.push({ m: new THREE.Matrix4().multiplyMatrices(wrapper.matrix, hit.matrix), cast: wrapper.position.x > 0 })
     if (roof) {
-      // 屋根：ベンチの真ん中の真上に、梁がベンチの長い辺（ローカル X）と平行になるように置く。地面の高さに置く（支柱の下は地面に埋まる）
+      // 屋根：ベンチの真ん中の真上に、梁がベンチの長い辺（ローカル X）と平行になるように置く。支柱の下が地面に ROOF_SINK だけ埋まる高さに置く
       //   ROOF_SCALE 倍にする（支柱はベンチの真ん中から長い辺の向きに ±2.66 × ROOF_SCALE m）
       //   板の色は屋根ごとに違うパステルカラー（色相を黄金比ずつずらす。彩度・明るさは randomPastel と同じくらい）
       //   当たり判定はない（ベンチと同じ。支柱は細いので通り抜ける）
@@ -1026,7 +1027,7 @@ export function createCoccolith({ renderer = null } = {}) {
       const hue = (0.55 + roofNo++ * 0.618034) % 1
       const yane = createYane({ boardColor: '#' + new THREE.Color().setHSL(hue, 0.7, 0.79, THREE.SRGBColorSpace).getHexString() })
       roofWrapper.add(yane)
-      placeOnSurface(group, roofWrapper, lat, lon, R_C + LAND_LIFT)
+      placeOnSurface(group, roofWrapper, lat, lon, R_C + LAND_LIFT + (-YANE_POST_BOTTOM * ROOF_SCALE - ROOF_SINK))
       yane.rotation.y = hit.rotation.y - YANE_BEAM_ANGLE
       yane.scale.setScalar(ROOF_SCALE)
       landmarkShadow(yane, roofWrapper)
