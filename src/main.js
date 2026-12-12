@@ -37,7 +37,7 @@ import { createBluedogWalkers } from './bluedog.js'
 import { createSneakerWalkers } from './sneaker.js'
 import { createAwadamaFloaters } from './awadama.js'
 import { createEbidoriFloaters } from './ebidori.js'
-import { createFuneFloaters } from './fune.js'
+import { createFuneFloaters, RIDE_SPEED_K } from './fune.js'
 import { createCoin } from './coin.js'
 import { createWaterRipples } from './waterRipple.js'
 import { addOceanWaves } from './oceanWaves.js'
@@ -1916,7 +1916,11 @@ const ebidoris = createEbidoriFloaters({
 })
 
 // 折り紙のボート（my-3d-parts/landmark/fune.js。fune.js）: 高さ（底からマストのてっぺんまで）4m、星じゅうのランダムな海に 20 艘浮かべて、舳先の向きへ流す
+//   半分は岸に着いた状態で出る。sabちゃんが近づくと乗り込み、ふだんの操作でボートごと進む（速さは RIDE_SPEED_K 倍）。浅瀬へ進むと降りる
 const funes = createFuneFloaters({ scene, count: 20, height: 4, radius: R_C, getGround: groundAt, getSeaLevel: seaSurfaceHeight })
+const sabForFune = { dir: pDir, fwd: pFwd }
+const FUNE_STEP_TAU = 0.3   // (s)
+let funeWasRiding = false, funeGroundPrev = null, funeStepOffset = 0
 
 // --- 水面にコインを投げ込む ----------------------------------
 // コインを持っているとき、近くの水面（カメラから WATER_REACH 以内・水深 WATER_MIN_DEPTH 以上）は手のカーソルになり、
@@ -2397,7 +2401,7 @@ function animate() {
   } else {
     // --- 通常モード: sabちゃん追従3人称 ---
     if (rideUnder) { pDir.applyQuaternion(rideUnder.delta).normalize(); pFwd.applyQuaternion(rideUnder.delta).normalize() }
-    const da = (SPEED * moveSpeed.k / R_C) * dt * (rasenOn ? RASEN_SPEED_K : 1)   // 螺旋階段の段の上ではゆっくり
+    const da = (SPEED * moveSpeed.k / R_C) * dt * (rasenOn ? RASEN_SPEED_K : 1) * (funes.riding ? RIDE_SPEED_K : 1)   // 螺旋階段の段の上・ボートに乗っている間はゆっくり
 
     const backInv = outdoorView.fp ? handleInvert.outFp : handleInvert.back
     const turnIn = (keys['KeyQ'] ? 1 : 0) - (keys['KeyE'] ? 1 : 0) - joyYaw * invSign(backInv.x)
@@ -2457,7 +2461,14 @@ function animate() {
       sabchan.group.quaternion.multiply(_spinQuat)
     }
 
-    const groundH = getSmoothGroundHeight(pDir, dt)
+    let groundH = getSmoothGroundHeight(pDir, dt)
+    // ボートに乗っている間は、ボートの底に立つ。乗り降りした瞬間の高さの差は FUNE_STEP_TAU 秒でなめらかに埋める
+    const funeRiding = !!funes.riding
+    if (funeRiding) groundH = funes.floorHeight() + 1
+    if (funeRiding !== funeWasRiding && funeGroundPrev !== null) funeStepOffset += funeGroundPrev - groundH
+    funeStepOffset *= Math.exp(-dt / FUNE_STEP_TAU)
+    groundH += funeStepOffset
+    funeWasRiding = funeRiding; funeGroundPrev = groundH
     // groundH は地面 +1m（getGroundHeight）なので、1m 引いて SAB_HOVER だけ浮かせる
     const sabPos  = _sabPos.copy(pDir).multiplyScalar(groundH - 1 + SAB_HOVER + SAB_FOOT_OFFSET - BENCH_SIT_DROP * benchSit)   // ベンチに吸い付いている間は低く
     const floatOffset = Math.sin(now * 0.00035) * (0.2 + (BENCH_SIT_FLOAT - 0.2) * benchSit)   // ベンチに吸い付いている間は小さく
@@ -2575,7 +2586,8 @@ function animate() {
     wanderRocks.update(Date.now())
     awadamas.update(dt, pDir)
     ebidoris.update(dt)
-    funes.update(dt)
+    sabForFune.dir = pDir; sabForFune.fwd = pFwd
+    funes.update(dt, sabForFune, !overviewMode && !transitioning)   // 近づいたら乗り込む・乗っている間は sabちゃんの位置・向きがボートの位置・向き
     updateAmbientRipples(dt)
     waterRipples.update(dt)
     oceanWaves.update(now / 1000)
