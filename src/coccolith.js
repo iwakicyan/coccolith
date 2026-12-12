@@ -1010,7 +1010,7 @@ export function createCoccolith({ renderer = null } = {}) {
   let dayRoofNo = 0, nightRoofNo = 0
   const ROOF_SCALE = 1.5   // 屋根の倍率（部品は板 5.5×3m → 8.25×4.5m）
   // 屋根の豆電球（屋根の座標。ROOF_SCALE 倍になる）。暖色。消えているときは白っぽいガラスの色
-  const ROOF_BULB_R = 0.07, ROOF_CORD = 0.15
+  const ROOF_BULB_R = 0.14, ROOF_CORD = 0.15
   const roofBulbGeo = new THREE.SphereGeometry(ROOF_BULB_R, 10, 8).scale(1, 1.25, 1)
   const roofBulbMat = new THREE.MeshLambertMaterial({ color: 0xfff1dc, emissive: 0xffa040, emissiveIntensity: 0 })
   const roofCordMat = new THREE.MeshLambertMaterial({ color: 0x3a3028 })
@@ -1041,15 +1041,17 @@ export function createCoccolith({ renderer = null } = {}) {
       yane.rotation.y = hit.rotation.y - YANE_BEAM_ANGLE
       yane.scale.setScalar(ROOF_SCALE)
       landmarkShadow(yane, roofWrapper)
-      // 豆電球：屋根の真ん中、梁の下面（屋根の座標で高さ 2.326）から短いコードで下げる。ふだんは消えていて、近づくと main.js が光らせる
-      const cord = new THREE.Mesh(new THREE.BoxGeometry(0.015, ROOF_CORD, 0.015), roofCordMat)
-      cord.position.y = 2.326 - ROOF_CORD / 2
-      const bulbMat = roofBulbMat.clone()   // 1 つずつ点け消しできるよう屋根ごとに複製する
-      const bulb = new THREE.Mesh(roofBulbGeo, bulbMat)
-      bulb.position.y = 2.326 - ROOF_CORD - ROOF_BULB_R * 0.8
-      yane.add(cord, bulb)
-      roofWrapper.updateMatrixWorld(true)
-      roofBulbs.push({ pos: bulb.getWorldPosition(new THREE.Vector3()), glow: bulbMat })   // group はまだ動かしていないので、ワールド＝group のローカル
+      // 豆電球：夜の側の屋根だけ。屋根の真ん中、梁の下面（屋根の座標で高さ 2.326）から短いコードで下げる。ふだんは消えていて、近づくと main.js が光らせる
+      if (!isDaySpot(lon)) {
+        const cord = new THREE.Mesh(new THREE.BoxGeometry(0.015, ROOF_CORD, 0.015), roofCordMat)
+        cord.position.y = 2.326 - ROOF_CORD / 2
+        const bulbMat = roofBulbMat.clone()   // 1 つずつ点け消しできるよう屋根ごとに複製する
+        const bulb = new THREE.Mesh(roofBulbGeo, bulbMat)
+        bulb.position.y = 2.326 - ROOF_CORD - ROOF_BULB_R * 0.8
+        yane.add(cord, bulb)
+        roofWrapper.updateMatrixWorld(true)
+        roofBulbs.push({ pos: bulb.getWorldPosition(new THREE.Vector3()), glow: bulbMat })   // group はまだ動かしていないので、ワールド＝group のローカル
+      }
     }
   }
   for (const cast of [true, false]) {
