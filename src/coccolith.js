@@ -1014,10 +1014,11 @@ export function createCoccolith({ renderer = null } = {}) {
   const roofBulbGeo = new THREE.SphereGeometry(ROOF_BULB_R, 10, 8).scale(1, 1.25, 1)
   const roofBulbMat = new THREE.MeshLambertMaterial({ color: 0xfff1dc, emissive: 0xff7a30, emissiveIntensity: 0 })
   const roofCordMat = new THREE.MeshLambertMaterial({ color: 0x3a3028 })
-  // ランプシェード：焦げ茶の、上がすぼまった筒（横から見ると台形）。上下は開いている（内側も見えるよう両面）
+  // ランプシェード：焦げ茶の、上がすぼまった四角錐の台（横から見ると台形・真下から見ると正方形）。上下は開いている（内側も見えるよう両面）
+  //   ROOF_SHADE_TOP・ROOF_SHADE_BOTTOM は上と下の正方形の辺の半分。CylinderGeometry の 4 分割は角までの半径なので √2 倍して渡す
   const ROOF_SHADE_H = 0.22, ROOF_SHADE_TOP = 0.08, ROOF_SHADE_BOTTOM = 0.26
-  const roofShadeGeo = new THREE.CylinderGeometry(ROOF_SHADE_TOP, ROOF_SHADE_BOTTOM, ROOF_SHADE_H, 16, 1, true)
-  const roofShadeMat = new THREE.MeshLambertMaterial({ color: 0x4a2c1a, side: THREE.DoubleSide })
+  const roofShadeGeo = new THREE.CylinderGeometry(ROOF_SHADE_TOP * Math.SQRT2, ROOF_SHADE_BOTTOM * Math.SQRT2, ROOF_SHADE_H, 4, 1, true)
+  const roofShadeMat = new THREE.MeshLambertMaterial({ color: 0x4a2c1a, side: THREE.DoubleSide, flatShading: true })
   const ROOF_SINK = 1.0    // 支柱が地面に埋まる長さ (m)。部品のままだと 1.5 倍で約 1.64m 埋まるので、その分だけ屋根を持ち上げる
   for (const { lat, lon, face: [fn, fe], sink = BENCH_SINK, roof = false } of BENCH_SPOTS) {
     const wrapper = new THREE.Group()
@@ -1055,6 +1056,7 @@ export function createCoccolith({ renderer = null } = {}) {
         // シェードは上の端を電球のてっぺん（縦に 1.25 倍した球）より少し上にし、電球の上半分を覆う（コードは上の穴を通る）
         const shade = new THREE.Mesh(roofShadeGeo, roofShadeMat)
         shade.position.y = bulb.position.y + ROOF_BULB_R * 1.25 + 0.01 - ROOF_SHADE_H / 2
+        shade.rotation.y = YANE_BEAM_ANGLE + Math.PI / 4   // 4 分割の角は軸の上にあるので 45° 回し、四角の辺を梁（＝ベンチの長い辺）にそろえる
         yane.add(cord, bulb, shade)
         roofWrapper.updateMatrixWorld(true)
         roofBulbs.push({ pos: bulb.getWorldPosition(new THREE.Vector3()), glow: bulbMat })   // group はまだ動かしていないので、ワールド＝group のローカル
