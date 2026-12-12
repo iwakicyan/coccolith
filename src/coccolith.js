@@ -26,6 +26,7 @@ import { RASEN } from '../my-3d-parts/landmark/rasen.js'
 import { createRasenPair } from './rasenPair.js'
 import { createJihanki } from '../my-3d-parts/landmark/jihanki.js'
 import { createBenchInstances, BENCH_BOUNDS } from '../my-3d-parts/landmark/bench.js'
+import { createYane, YANE_BEAM_ANGLE } from '../my-3d-parts/landmark/yane.js'
 import { createMujin } from '../my-3d-parts/landmark/mujin.js'
 import { mergeStatic } from '../my-3d-parts/parts/mergeStatic.js'
 import { addDoorGlow, addGroundGlow, addArchDoorGlow } from './doorGlow.js'
@@ -930,19 +931,20 @@ export function createCoccolith({ renderer = null } = {}) {
   // 横幅 BENCH_W (m)（高さはその約 0.35 倍）。地面に BENCH_SINK (m) めり込ませる
   //   向き face: 正面（ローカル +Z）を向ける方角。[lat の増える向き, lon の増える向き]。ここでの東は lon が減る向き（コンパスの E とは逆）
   //   sink があればその場所だけ BENCH_SINK の代わりにその量 (m) 沈める
+  //   roof: true の所は、ベンチの上に屋根（my-3d-parts/landmark/yane.js）をかける（昼の側の、1 つだけで置いてあるベンチ）
   const BENCH_W = 3.5, BENCH_SINK = 1.0
   const BENCH_SPOTS = [
-    { lat: 41.619, lon: 167.423, face: [0, -1] },   // 東向き（lat 42.4・lon 167 から西（lon が増える向き）へ 2m・南へ 5m）
-    { lat: 23.0, lon: -131.6, face: [1, 0] },      // 北向き
-    { lat: 40.4, lon: -168.3, face: [0, 1] },      // 西向き（lon が増える向き）
-    { lat: 13.0, lon: -170.0, face: [-1, 0] },     // 南向き
+    { lat: 41.619, lon: 167.423, face: [0, -1], roof: true },   // 東向き（lat 42.4・lon 167 から西（lon が増える向き）へ 2m・南へ 5m）
+    { lat: 23.0, lon: -131.6, face: [1, 0], roof: true },      // 北向き
+    { lat: 40.4, lon: -168.3, face: [0, 1], roof: true },      // 西向き（lon が増える向き）
+    { lat: 13.0, lon: -170.0, face: [-1, 0], roof: true },     // 南向き
     // lat -58・lon -150 から北へ 3 つ並べる。西向き（lon が増える向き）。間を 1m あける（中心どうしはベンチの横幅 BENCH_W + 1m）
     ...Array.from({ length: 3 }, (_, i) => ({
       lat: -58.0 + i * THREE.MathUtils.radToDeg((BENCH_W + 1) / (R_C + LAND_LIFT)),
       lon: -150.0,
       face: [0, 1],
     })),
-    { lat: -3.7, lon: 117.6, face: [-1, 0] },      // 南向き
+    { lat: -3.7, lon: 117.6, face: [-1, 0], roof: true },      // 南向き
     { lat: 40.0, lon: 24.3, face: [1, 0] },        // 北向き
     { lat: 16.0, lon: -44.7, face: [0, 1] },       // 西向き（lon が増える向き）
     { lat: -3.7, lon: 23.0, face: [-1, 0] },       // 南向き
@@ -950,8 +952,8 @@ export function createCoccolith({ renderer = null } = {}) {
     { lat: 63.5, lon: 67.0, face: [1, 0] },        // 北向き
     { lat: 54.595, lon: -170.558, face: [0, -1] }, // 東向き（lon が減る向き）（lat 56・lon -170 から東（lon が減る向き）へ 2m・南へ 9m）
     { lat: 42.7, lon: -5.7, face: [0, -1] },       // 東向き（lon が減る向き）
-    { lat: 42.7, lon: -116.0, face: [0, 1] },      // 西向き（lon が増える向き）
-    { lat: -10.0, lon: 164.0, face: [1, 0] },      // 北向き
+    { lat: 42.7, lon: -116.0, face: [0, 1], roof: true },      // 西向き（lon が増える向き）
+    { lat: -10.0, lon: 164.0, face: [1, 0], roof: true },      // 北向き
     { lat: 58.0, lon: -57.0, face: [-1, 0] },      // 南向き
     { lat: 49.0, lon: 17.5, face: [0, 1] },        // 西向き（lon が増える向き）
     // lat -4.4・lon -52 から東（lon が減る向き）へ 6 つ並べる。南向き。間を 1m あける（中心どうしはベンチの横幅 BENCH_W + 1m）
@@ -1001,7 +1003,8 @@ export function createCoccolith({ renderer = null } = {}) {
   //   上に乗れる（当たり判定は置かない）。乗る高さは main.js がベンチのメッシュ（benchMeshes）を測り、真ん中へ吸い付かせる
   //   benchSeats: 場所ごとに、ベンチと同じ置き場所・向き・倍率の空の Object3D（原点=ベンチの底面の真ん中・ローカル +Z が正面）
   const benchHits = [], benchSeats = [], benchMeshes = []
-  for (const { lat, lon, face: [fn, fe], sink = BENCH_SINK } of BENCH_SPOTS) {
+  let roofNo = 0
+  for (const { lat, lon, face: [fn, fe], sink = BENCH_SINK, roof = false } of BENCH_SPOTS) {
     const wrapper = new THREE.Group()
     const hit = new THREE.Object3D(); hit.name = 'ベンチの座る所'
     hit.userData.half = { w: BENCH_BOUNDS.w / 2, d: BENCH_BOUNDS.d / 2 }   // ローカル XZ の半分の大きさ（ベンチの外形）
@@ -1013,6 +1016,18 @@ export function createCoccolith({ renderer = null } = {}) {
     wrapper.updateMatrix(); hit.updateMatrix()
     benchSeats.push(hit)
     benchHits.push({ m: new THREE.Matrix4().multiplyMatrices(wrapper.matrix, hit.matrix), cast: wrapper.position.x > 0 })
+    if (roof) {
+      // 屋根：ベンチの真ん中の真上に、梁がベンチの長い辺（ローカル X）と平行になるように置く。地面の高さに置く（支柱の下は地面に埋まる）
+      //   板の色は屋根ごとに違うパステルカラー（色相を黄金比ずつずらす。彩度・明るさは randomPastel と同じくらい）
+      //   当たり判定はない（ベンチと同じ。支柱は細いので通り抜ける）
+      const roofWrapper = new THREE.Group()
+      const hue = (0.55 + roofNo++ * 0.618034) % 1
+      const yane = createYane({ boardColor: '#' + new THREE.Color().setHSL(hue, 0.7, 0.79, THREE.SRGBColorSpace).getHexString() })
+      roofWrapper.add(yane)
+      placeOnSurface(group, roofWrapper, lat, lon, R_C + LAND_LIFT)
+      yane.rotation.y = hit.rotation.y - YANE_BEAM_ANGLE
+      landmarkShadow(yane, roofWrapper)
+    }
   }
   for (const cast of [true, false]) {
     const list = benchHits.filter(b => b.cast === cast)
