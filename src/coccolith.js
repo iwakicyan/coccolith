@@ -725,7 +725,22 @@ export function createCoccolith({ renderer = null } = {}) {
   placeOnSurface(group, touWrapper, -8.4, 113.8, R_C + LAND_LIFT - 0.8)
   tou.rotation.y = northAngle(touWrapper) - Math.PI / 4 + Math.PI / 2
   colliders.push(tou)
-  mergeStatic(tou)   // 動かない部品をマテリアルごとにまとめて描画の回数を減らす
+  // 扉: 近づくと輪郭が光り、タップで室内へ（main.js の _doors、室内は src/interiors/tou.js）
+  //   両開きの 2 枚（扉の色の板）をひとつの見えない板で覆い、その輪郭を光らせる
+  {
+    const leaves = tou.children.filter(o => o.isMesh && o.material.color?.getHex() === 0x6b5a50)
+    const { width, height, depth } = leaves[0].geometry.parameters
+    const gap = leaves[0].position.distanceTo(leaves[1].position) - width   // 2 枚の間のすき間
+    const door = new THREE.Mesh(new THREE.BoxGeometry(width * 2 + gap, height, depth), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }))
+    door.position.addVectors(leaves[0].position, leaves[1].position).multiplyScalar(0.5)
+    door.rotation.y = leaves[0].rotation.y
+    tou.add(door)
+    addDoorGlow(door)
+    const out = new THREE.Vector3(1, 0, 1).normalize()   // 扉は +x+z の角の斜めの面
+    // 扉は角の切り欠きの奥にあり、当たり判定（四角）の角からは 4.3m ほど離れるので、出入りできる距離を広げる
+    tou.userData.door = { id: 'tou', mesh: door, local: new THREE.Vector3(door.position.x, 0, door.position.z), outward: out, reach: 5 }
+    mergeStatic(tou, { keep: o => o === door })   // 動かない部品をマテリアルごとにまとめて描画の回数を減らす（扉の光る輪郭は残す）
+  }
 
   // --- ランドマーク: ツリーハウス (lat=53.0, lon=-171.0) -----------
   // 2倍で高さ約22m。当たり判定は幹のまわりだけ（部屋は頭上なので下をくぐれる）

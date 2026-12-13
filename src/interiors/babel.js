@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { wallBulbMaker } from './wallBulb.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { addArchDoorGlow } from '../doorGlow.js'
 import { createBench, BENCH_BOUNDS } from '../../my-3d-parts/landmark/bench.js'
@@ -47,18 +48,8 @@ const EXITS = [['西', 0], ['北', Math.PI / 2], ['東', Math.PI], ['南', Math.
 //   大きさは外のベンチと同じ（幅 3.5m）。沈める量は外（1m）より浅く 0.5m。外と同じく上に乗れて、乗ると真ん中へ吸い付いて座る（main.js の updateInterior。seats・seatAt）
 const BENCH_W = 3.5, BENCH_SINK = 0.5
 
-// 壁の電球: いちばん下の段の壁 1 面につき 1 つ（20 個）。外の夜の側のベンチの屋根の豆電球と同じ形（短いコードで下げた電球と、四角いシェード）を BULB.scale 倍にして、
-//   壁の真ん中の高さ BULB.y から腕（ブラケット）で部屋の内へ出して下げる。いつも白く点いている（発光だけ。光源は置かない）
-//   寸法は屋根の豆電球の単位（scale 倍する前）
-const BULB = {
-  scale: 3, y: 9.4,                 // 倍率・腕の付け根の床からの高さ (m)。1 段目の天井（棚、10m）のすぐ下
-  r: 0.11, squash: 0.8, cord: 0.15, arm: 0.35,   // 電球の半径・縦の倍率（1 より小さいと縦につぶれる）・コードの長さ・腕の長さ
-  drop: 0.04,    // 電球の下の端がシェードの下の端から出る量
-  tilt: 20,      // シェードと電球を、コードの先を軸に壁の側へ傾ける角度（度）
-  shade: { h: 0.22, top: 0.08, bottom: 0.26 },   // シェード（高さ・上と下の正方形の辺の半分）
-  color: 0xffffff, glow: 0xffffff, glowIntensity: 1.0,   // 白く光る
-  cordColor: 0x3a3028, shadeColor: 0x4a2c1a,
-}
+// 壁の電球（wallBulb.js）: いちばん下の段の壁 1 面につき 1 つ（20 個）。腕の付け根の床からの高さ。1 段目の天井（棚、10m）のすぐ下
+const BULB_Y = 9.4
 const BENCH_K = BENCH_W / BENCH_BOUNDS.w
 const BENCH_DIST = (R_IN + PILLAR.r * Math.cos(Math.PI / PILLAR.seg)) / 2   // 中心からの距離（出入り口の壁と円柱の面の真ん中）
 const BENCHES = EXITS.map(e => ({
@@ -127,7 +118,8 @@ function floorTexture(color) {
   return tex
 }
 
-// 上が半円のアーチの形（下端の真ん中が原点）。半円は 1/4 円を 2 つ（curveSegments 2 で 45° ごとの角になる。addArchDoorGlow と同じ分け方）
+// 上が半円のアーチの形（下端の真ん中が原点）。半円は 1/4 円を 2 つ（addArchDoorGlow と同じ分け方）
+//   three.js は円弧を curveSegments の 2 倍に分けるので、curveSegments 1 で 1/4 円が 2 本、半円が 4 本（45° ごとの角）になり、外観の入り口（div 4）と同じ形
 function archShape(w, h) {
   const r = w / 2, s = new THREE.Shape()
   s.moveTo(-r, 0); s.lineTo(r, 0); s.lineTo(r, h - r)
@@ -254,39 +246,12 @@ export function createBabelInterior() {
     scene.add(pw)
   }
 
-  // 壁の電球（BULB）: いちばん下の段の辺の真ん中ごと。group の原点 = 壁の面の上の腕の付け根、+z が部屋の内側
+  // 壁の電球: いちばん下の段の辺の真ん中ごと
   {
-    const B = BULB, sh = B.shade
-    const bulbGeo = new THREE.SphereGeometry(B.r, 10, 8).scale(1, B.squash, 1)
-    const shadeGeo = new THREE.CylinderGeometry(sh.top * Math.SQRT2, sh.bottom * Math.SQRT2, sh.h, 4, 1, true)
-    const armGeo = new THREE.BoxGeometry(0.03, 0.03, B.arm).translate(0, 0, B.arm / 2)
-    const cordGeo = new THREE.BoxGeometry(0.015, B.cord, 0.015)
-    const mBulb = new THREE.MeshLambertMaterial({ color: B.color, emissive: B.glow, emissiveIntensity: B.glowIntensity })
-    const mCord = new THREE.MeshLambertMaterial({ color: B.cordColor })
-    const mShade = new THREE.MeshLambertMaterial({ color: B.shadeColor, side: THREE.DoubleSide, flatShading: true })
+    const bulb = wallBulbMaker()
     for (let k = 0; k < SIDES; k++) {
       const a = k * STEP
-      const g = new THREE.Group()
-      g.position.set(R_IN * Math.cos(a), B.y, R_IN * Math.sin(a))
-      g.rotation.y = Math.atan2(-Math.cos(a), -Math.sin(a))
-      g.scale.setScalar(B.scale)
-      const arm = new THREE.Mesh(armGeo, mCord)
-      const cord = new THREE.Mesh(cordGeo, mCord)
-      cord.position.set(0, -B.cord / 2, B.arm)
-      // シェードと電球はコードの先（lamp の原点）から下げ、まとめて壁の側（-z）へ tilt 度傾ける
-      //   シェードの上の端はコードの先の少し上（コードは上の穴を通る）。四角の辺を壁にそろえる。電球はシェードの下の端から drop だけ出す
-      const lamp = new THREE.Group()
-      lamp.position.set(0, -B.cord, B.arm)
-      lamp.rotation.x = THREE.MathUtils.degToRad(B.tilt)   // +x 回りに回すと、下の端が -z（壁）の側へ向く
-      const shade = new THREE.Mesh(shadeGeo, mShade)
-      shade.position.y = 0.07 - sh.h / 2
-      shade.rotation.y = Math.PI / 4
-      const bulb = new THREE.Mesh(bulbGeo, mBulb)
-      bulb.position.y = 0.07 - sh.h - B.drop + B.r * B.squash
-      lamp.add(shade, bulb)
-      for (const m of [arm, cord, shade]) m.castShadow = true
-      g.add(arm, cord, lamp)
-      scene.add(g)
+      scene.add(bulb(R_IN * Math.cos(a), BULB_Y, R_IN * Math.sin(a), -Math.cos(a), -Math.sin(a)))
     }
   }
 
@@ -302,7 +267,7 @@ export function createBabelInterior() {
   // 出入り口のアーチ（東西南北）。原点 = 扉の下端の真ん中、+z が部屋の内側
   const exitDoors = {}
   {
-    const geo = new THREE.ExtrudeGeometry(archShape(DOOR.w, DOOR.h), { depth: DOOR.t, bevelEnabled: false, curveSegments: 2 })
+    const geo = new THREE.ExtrudeGeometry(archShape(DOOR.w, DOOR.h), { depth: DOOR.t, bevelEnabled: false, curveSegments: 1 })   // 外観の入り口と同じ 4 本
     geo.translate(0, 0, -DOOR.t / 2)
     for (const e of EXITS) {
       const door = new THREE.Group()
@@ -312,7 +277,7 @@ export function createBabelInterior() {
       const leaf = new THREE.Mesh(geo, mDoor)
       door.add(leaf)
       solids.push(leaf)   // カメラとの間に入ったら隠す（入ってすぐはカメラが扉の外側にある）
-      addArchDoorGlow(door, { width: DOOR.w, height: DOOR.h, depth: DOOR.t, curveSegments: 2 })
+      addArchDoorGlow(door, { width: DOOR.w, height: DOOR.h, depth: DOOR.t, curveSegments: 1 })
       solids.push(door.userData.glow.halo)
       exitDoors[e.name] = door
     }

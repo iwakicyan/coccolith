@@ -813,6 +813,7 @@ const INTERIORS = {
   tofu: () => import('./interiors/tofu.js').then(m => m.createTofuInterior()),
   sshall: () => import('./interiors/sshall.js').then(m => m.createSShallInterior()),
   babel: () => import('./interiors/babel.js').then(m => m.createBabelInterior()),
+  tou: () => import('./interiors/tou.js').then(m => m.createTouInterior()),
 }
 // 室内の明るさ（建物ごとのモジュールで決めた光の強さに掛ける）。明るい壁の上でも HUD の白い字が読めるよう少し落とす
 // 絵・窓の外（MeshBasicMaterial）は光を受けないので、明るさはそのまま
@@ -845,14 +846,15 @@ const FP_PITCH_MAX     = 1.2   // 主観モードの見上げ・見下ろし上�
 const GYRO_STILL       = 0.05  // ジャイロの回る速さがこれ (rad/s) 以下なら止まっているとみなす（手ぶれで絵への吸い付きが外れないように）
 
 // 外のドア（colliders のうち userData.door、またはいくつもあるときは userData.doors を持つもの）。位置は球面上の方向で持つ
+// reach: このドアだけ出入りできる距離を変えるとき (m)。なければ DOOR_REACH
 // name: 同じ建物にドアがいくつもあるときの名前（室内の出口の名前と同じ。その出口から出ると、このドアの前に出る）
 const _doors = colliders.flatMap(o => (o.userData.doors ?? (o.userData.door ? [o.userData.door] : []))
   .map(d => ({ ...d, owner: o }))).map(d => {
-  const { id, name, mesh, local, outward, owner } = d
+  const { id, name, mesh, local, outward, owner, reach } = d
   const pos = local.clone().applyMatrix4(owner.matrixWorld)
   const out = outward.clone().transformDirection(owner.matrixWorld)
   // 出たときはカメラ（後方 8m）が建物に埋まらない距離まで離して立たせる
-  return { id, name, mesh, dir: pos.clone().normalize(), spawnDir: pos.clone().addScaledVector(out, DOOR_EXIT_DIST).normalize(), out }
+  return { id, name, mesh, reach, dir: pos.clone().normalize(), spawnDir: pos.clone().addScaledVector(out, DOOR_EXIT_DIST).normalize(), out }
 })
 // 近づくとドアのように輪郭が光るだけのもの（入れない。colliders のうち userData.glowSpot = { mesh, local, reach } を持つもの）
 const _glowSpots = colliders.filter(o => o.userData.glowSpot).map(o => {
@@ -899,7 +901,7 @@ function hideLoading() {
 }
 
 function nearDoor() {
-  for (const d of _doors) if (R_C * pDir.angleTo(d.dir) < DOOR_REACH) return d
+  for (const d of _doors) if (R_C * pDir.angleTo(d.dir) < (d.reach ?? DOOR_REACH)) return d   // reach: ドアごとの距離（奥まったドア）
   return null
 }
 
@@ -1004,6 +1006,7 @@ const JUMP_SPOTS = [
   { id: 'tofu', label: 'TOFU-HOUSE' },
   { id: 'sshall', label: 'SS-HALL' },
   { id: 'babel', label: 'BABEL' },
+  { id: 'tou', label: 'TOU' },
 ]
 const jumpEl     = document.getElementById('jump')
 const jumpBtn    = document.getElementById('jump-btn')
