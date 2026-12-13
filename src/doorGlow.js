@@ -57,6 +57,21 @@ export function addArchDoorGlow(door, { width, height, depth, pad = PAD, curveSe
   door.userData.glow = { group: glow, halo, edges }
 }
 
+// 形の決まった扉（壁に沿って折れた板など）の輪郭を光らせる。addDoorGlow と同じく setDoorGlow で点灯する
+// haloGeo: 扉よりひと回り大きい同じ形（扉と壁の間に置くと、縁だけ光って見える）、outline: 扉の輪郭の点の列（どれも door のローカル座標）
+export function addShapeDoorGlow(door, { haloGeo, outline }) {
+  const halo = new THREE.Mesh(
+    haloGeo,
+    new THREE.MeshBasicMaterial({ color: GLOW_COLOR, transparent: true, opacity: 0.6, blending: THREE.AdditiveBlending, depthWrite: false }),
+  )
+  const edges = new THREE.Line(new THREE.BufferGeometry().setFromPoints(outline), new THREE.LineBasicMaterial({ color: GLOW_COLOR, transparent: true }))
+  const glow = new THREE.Group()
+  glow.add(halo, edges)
+  glow.visible = false
+  door.add(glow)
+  door.userData.glow = { group: glow, halo, edges }
+}
+
 // 置き物の地面との接地ライン（BoxGeometry の台の、地面に入るところ）を光らせる
 // ドアと同じく setDoorGlow で点灯する。y: 接地ラインの高さ、pad: 外にはみ出す光の幅、band: 光の帯の高さ（どれも mesh のローカル単位）
 // width・depth・x: 接地ラインの四角の幅・奥行き・真ん中の x（BoxGeometry でない形（板など）のとき渡す。なければ箱の大きさ・真ん中）

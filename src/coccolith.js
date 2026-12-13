@@ -30,7 +30,7 @@ import { createBenchInstances, BENCH_BOUNDS } from '../my-3d-parts/landmark/benc
 import { createYane, YANE_BEAM_ANGLE, YANE_POST_BOTTOM } from '../my-3d-parts/landmark/yane.js'
 import { createMujin } from '../my-3d-parts/landmark/mujin.js'
 import { mergeStatic } from '../my-3d-parts/parts/mergeStatic.js'
-import { addDoorGlow, addGroundGlow, addArchDoorGlow } from './doorGlow.js'
+import { addDoorGlow, addGroundGlow, addArchDoorGlow, addShapeDoorGlow } from './doorGlow.js'
 import { openPixelScene } from './pixelScene.js'
 import { TREEHOUSE_PIXEL_LAYERS, TREEHOUSE_PIXEL_TEXT } from './pixelArt/treehouse.js'
 import { createFlowerGeometry, openFlowerCut } from './flowerCut.js'
@@ -527,34 +527,47 @@ export function createCoccolith({ renderer = null } = {}) {
   }
 
   // --- ランドマーク: バベルの塔 babel（山C のてっぺん。lat=-53.0, lon=-44.8） ------------
-  // ブリューゲルのバベルの塔をうんと簡略化した、らせんのスロープが巻き上がる塔（実寸。土台の半径 71m・4 段（いちばん下は平らな土台）・屋上 40m）
+  // ブリューゲルのバベルの塔をうんと簡略化した、らせんのスロープが巻き上がる塔（部品の実寸は土台の半径 71m・4 段（いちばん下は平らな土台）・屋上 40m。それを BABEL_SCALE 倍して置く）
   // 山C の頂上は半径 70m・高さ +20m の平らで、塔の縁はそこから少しはみ出す。土台の壁は地面の下へ 20m 伸ばしてあるので、全体を 2m めり込ませる
-  // 土台の東西南北の入り口（黒い板）は、地面に接する所に付ける。星の丸みと山の段で縁の地面は真ん中より低いので、地表にレイを飛ばして測った高さを渡す
+  // 土台の東西南北の入り口（黒い板。中は src/interiors/babel.js）は、地面に接する所に付ける。星の丸みと山の段で縁の地面は真ん中より低いので、地表にレイを飛ばして測った高さを渡す
   // 当たり判定は土台の円。夜の側（x < 0）なので影は落とさない（landmarkShadow）
   const BABEL_AT = { lat: -53.0, lon: -44.8 }
   const BABEL_SINK = 2.0
+  const BABEL_SCALE = 0.9   // 部品の実寸に掛ける倍率（土台の半径 約 64m・屋上 36m）
   const babelWrapper = new THREE.Group()
+  babelWrapper.scale.setScalar(BABEL_SCALE)
   placeOnSurface(group, babelWrapper, BABEL_AT.lat, BABEL_AT.lon, R_C + LAND_LIFT + hillLiftAt(...dirOf(BABEL_AT.lat, BABEL_AT.lon).toArray()) - BABEL_SINK)
   const babelRot = northAngle(babelWrapper)
   const babelRay = new THREE.Raycaster()
   const babelUp = new THREE.Vector3(0, 1, 0).applyQuaternion(babelWrapper.quaternion)
   surface.updateMatrixWorld()
   const babel = createBabel({
-    // 塔のローカルの (x, z) → group の中の位置 → その真上から地表へレイ → 地面の点の、塔のローカルの高さ
+    // 塔のローカルの (x, z) → group の中の位置 → その真上から地表へレイ → 地面の点の、塔のローカルの高さ（倍率で割って部品の寸法へ戻す）
     groundY: (x, z) => {
-      const p = new THREE.Vector3(x, 0, z).applyAxisAngle(new THREE.Vector3(0, 1, 0), babelRot)
+      const p = new THREE.Vector3(x, 0, z).multiplyScalar(BABEL_SCALE).applyAxisAngle(new THREE.Vector3(0, 1, 0), babelRot)
         .applyQuaternion(babelWrapper.quaternion).add(babelWrapper.position)
       const d = p.normalize()
       babelRay.set(d.clone().multiplyScalar(R_C * 2), d.clone().negate())
       const hit = babelRay.intersectObject(surface)[0]
-      return hit ? hit.point.sub(babelWrapper.position).dot(babelUp) : 0
+      return hit ? hit.point.sub(babelWrapper.position).dot(babelUp) / BABEL_SCALE : 0
     },
   })
   babelWrapper.add(babel)
   babel.rotation.y = babelRot
   landmarkShadow(babel, babelWrapper)
   colliders.push(babel)
-  mergeStatic(babel)
+  // 入り口 4 つ: 近づくと輪郭が光り、タップで室内へ（main.js の _doors、室内は src/interiors/babel.js）。土台の当たり判定（babel）に付ける
+  //   name は方角。中の同じ方角の出口から出ると、その入り口の前に出る
+  {
+    const lift = babel.userData.doorLift
+    babel.userData.doors = babel.userData.entrances.map(({ name, mesh, pos, normal, shape }) => {
+      // 光: 入り口より 0.12m 大きい同じ形を、壁と入り口の板の間に置く（縁だけ見える）。輪郭線は板の少し手前
+      addShapeDoorGlow(mesh, { haloGeo: shape(0.12, lift * 0.5).geo, outline: shape(0, lift + 0.02).loop })
+      return { id: 'babel', name, mesh, local: pos.clone(), outward: normal.clone() }
+    })
+    const doorMeshes = babel.userData.doors.map(d => d.mesh)
+    mergeStatic(babel, { keep: o => doorMeshes.includes(o) })   // 入り口（光る輪郭付き）以外をマテリアルごとにまとめる
+  }
 
   // --- ランドマーク: 螺旋階段 rasen ×2 (lat=50.0, lon=-70.0 と lat=24.0, lon=-110.0) と、踊り場どうしを渡す板 ------------
   // 実寸（高さ 80m・踏み板の外半径 8m・1 段 約 0.3m）。地面に 0.3m めり込ませる

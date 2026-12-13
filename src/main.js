@@ -778,6 +778,9 @@ const _colliderData = colliders.map(obj => {
     mat: obj.matrixWorld.clone(), inv: obj.matrixWorld.clone().invert(), hx: halfW + pad / scale.x, hz: halfD + pad / scale.z,
     r: radius ? radius + pad / scale.x : 0,   // 円の判定の半径（ローカル。円は X と Z の倍率が同じ建物だけ）
     dir: new THREE.Vector3().setFromMatrixPosition(obj.matrixWorld).normalize(),   // 建物のある方向（星の中心から）
+    // 判定に使う高さ（星の中心から）: 建物の原点の高さ。山の上の建物（バベルの塔）でも、sabちゃんの立つ高さで壁の位置を測れるように
+    //   陸地の高さ（R_C + LAND_LIFT）で測ると、山の上では判定の円がその高さの差のぶん外へ広がってしまう
+    rad: new THREE.Vector3().setFromMatrixPosition(obj.matrixWorld).length(),
   }
 })
 const _colP = new THREE.Vector3()
@@ -785,7 +788,7 @@ const _colP = new THREE.Vector3()
 function resolveColliders() {
   for (const c of _colliderData) {
     if (pDir.dot(c.dir) <= 0) continue   // 星の反対側の建物
-    _colP.copy(pDir).multiplyScalar(R_C + LAND_LIFT).applyMatrix4(c.inv)
+    _colP.copy(pDir).multiplyScalar(c.rad).applyMatrix4(c.inv)
     if (c.r) {
       const d = Math.hypot(_colP.x, _colP.z)
       if (d >= c.r) continue
@@ -809,6 +812,7 @@ function resolveColliders() {
 const INTERIORS = {
   tofu: () => import('./interiors/tofu.js').then(m => m.createTofuInterior()),
   sshall: () => import('./interiors/sshall.js').then(m => m.createSShallInterior()),
+  babel: () => import('./interiors/babel.js').then(m => m.createBabelInterior()),
 }
 // 室内の明るさ（建物ごとのモジュールで決めた光の強さに掛ける）。明るい壁の上でも HUD の白い字が読めるよう少し落とす
 // 絵・窓の外（MeshBasicMaterial）は光を受けないので、明るさはそのまま
@@ -824,6 +828,7 @@ const INTERIOR_SPEED   = 2     // 室内の移動速度 (m/s)
 const INTERIOR_CAM_DIST = 6    // 室内のカメラ距離 (m)
 const INTERIOR_BODY_R  = 0.6   // 室内の当たり判定半径 (m)（狭い扉を通れるよう耳より少し小さめ）
 const INTERIOR_LIFT    = 0.5   // 室内で sabちゃんを床から浮かせる高さ (m)（床にめり込んで見えないように）
+const INTERIOR_SIT_DROP = INTERIOR_LIFT - (SAB_HOVER - BENCH_SIT_DROP)   // 室内のベンチに座ったとき低くする量（座面からの浮きが屋外と同じ 0.1m になるように）
 const SAB_HEIGHT       = 8.35 * SAB_SCALE
 const FP_EYE_H         = 1.5   // 主観モードの目の高さ (m)（屋外は地面から）
 // 主観モードで、移動速度がアンダンテのときに歩いている間、足取り（0.6 秒ごと）に合わせて、FP_BOB_TIME 秒かけてなめらかに目の高さを下げて戻す（settings.js の walkBump。いちばん下がるのは減速のいちばん遅い時）。幅は目の高さの FP_BOB（10% で 0.15m）
@@ -839,13 +844,15 @@ function fpBob(moveIn, dt) {
 const FP_PITCH_MAX     = 1.2   // 主観モードの見上げ・見下ろし上限 (rad)
 const GYRO_STILL       = 0.05  // ジャイロの回る速さがこれ (rad/s) 以下なら止まっているとみなす（手ぶれで絵への吸い付きが外れないように）
 
-// 外のドア（colliders のうち userData.door を持つもの）。位置は球面上の方向で持つ
-const _doors = colliders.filter(o => o.userData.door).map(o => {
-  const { id, mesh, local, outward } = o.userData.door
-  const pos = local.clone().applyMatrix4(o.matrixWorld)
-  const out = outward.clone().transformDirection(o.matrixWorld)
+// 外のドア（colliders のうち userData.door、またはいくつもあるときは userData.doors を持つもの）。位置は球面上の方向で持つ
+// name: 同じ建物にドアがいくつもあるときの名前（室内の出口の名前と同じ。その出口から出ると、このドアの前に出る）
+const _doors = colliders.flatMap(o => (o.userData.doors ?? (o.userData.door ? [o.userData.door] : []))
+  .map(d => ({ ...d, owner: o }))).map(d => {
+  const { id, name, mesh, local, outward, owner } = d
+  const pos = local.clone().applyMatrix4(owner.matrixWorld)
+  const out = outward.clone().transformDirection(owner.matrixWorld)
   // 出たときはカメラ（後方 8m）が建物に埋まらない距離まで離して立たせる
-  return { id, mesh, dir: pos.clone().normalize(), spawnDir: pos.clone().addScaledVector(out, DOOR_EXIT_DIST).normalize(), out }
+  return { id, name, mesh, dir: pos.clone().normalize(), spawnDir: pos.clone().addScaledVector(out, DOOR_EXIT_DIST).normalize(), out }
 })
 // 近づくとドアのように輪郭が光るだけのもの（入れない。colliders のうち userData.glowSpot = { mesh, local, reach } を持つもの）
 const _glowSpots = colliders.filter(o => o.userData.glowSpot).map(o => {
@@ -946,8 +953,9 @@ async function enterInterior(door) {
     def.scene.add(sabchan.group)
     await renderer.compileAsync(def.scene, camera).catch(() => {})
     overviewMode = false   // JUMP で俯瞰中から来たとき
-    iPos.set(def.spawn.x, 0, def.spawn.z)
-    iFwd.copy(def.spawn.fwd)
+    const spawn = def.spawnFor?.(door.name) ?? def.spawn   // 入り口がいくつもある建物は、入ったドアの内側
+    iPos.set(spawn.x, 0, spawn.z)
+    iFwd.copy(spawn.fwd)
     pitch = 0
     interior = { def, door }
     applySabLightLevel()
@@ -960,10 +968,11 @@ async function enterInterior(door) {
   }
 }
 
-async function exitInterior() {
+// exitName: くぐった室内の出口の名前（atExit が名前を返す建物）。その名前の外のドアの前に出る。なければ入ったドアの前
+async function exitInterior(exitName) {
   transitioning = true
   await fadeTo(1)
-  const { door } = interior
+  const door = (typeof exitName === 'string' && _doors.find(d => d.id === interior.door.id && d.name === exitName)) || interior.door
   picFocus = picMove = null
   updatePicArrows(null)
   showOccluders()
@@ -982,7 +991,7 @@ async function exitInterior() {
 
 function useDoor() {
   if (transitioning || overviewMode) return
-  if (interior) { if (interior.def.atExit(iPos)) exitInterior() }
+  if (interior) { const ex = interior.def.atExit(iPos); if (ex) exitInterior(ex) }
   else { const d = nearDoor(); if (d) enterInterior(d) }
 }
 
@@ -994,6 +1003,7 @@ function useDoor() {
 const JUMP_SPOTS = [
   { id: 'tofu', label: 'TOFU-HOUSE' },
   { id: 'sshall', label: 'SS-HALL' },
+  { id: 'babel', label: 'BABEL' },
 ]
 const jumpEl     = document.getElementById('jump')
 const jumpBtn    = document.getElementById('jump-btn')
@@ -1038,7 +1048,10 @@ document.addEventListener('pointerdown', e => { if (!jumpEl.contains(e.target)) 
 // 今くぐれるドアの扉メッシュ（なければ null）
 function activeDoorMesh() {
   if (transitioning || overviewMode) return null
-  if (interior) return interior.def.atExit(iPos) ? interior.def.exitDoor : null
+  if (interior) {
+    const ex = interior.def.atExit(iPos)   // 出口がいくつもある建物は出口の名前を返す（exitDoors にその名前の扉）
+    return ex ? (interior.def.exitDoors?.[ex] ?? interior.def.exitDoor) : null
+  }
   return nearDoor()?.mesh ?? null
 }
 
@@ -1679,7 +1692,7 @@ function updateInterior(dt, now, joyYaw, joyPitch, gyroD) {
     gyroPitching = Math.abs(gyroD.pitch) > GYRO_STILL * dt
   }
   _iRight.crossVectors(iFwd, _iUp)   // 画面右
-  const step = INTERIOR_SPEED * walkK(performance.now() / 1000) * dt
+  const step = (def.outdoorSpeed ? SPEED : INTERIOR_SPEED) * walkK(performance.now() / 1000) * dt   // 広い室内（outdoorSpeed）は外と同じ速さ
   const fbIn = (keys['KeyW'] ? 1 : 0) - (keys['KeyS'] ? 1 : 0) - vJoy.ly
   const lrIn = (keys['KeyD'] ? 1 : 0) - (keys['KeyA'] ? 1 : 0) + vJoy.lx
   if (Math.abs(fbIn) > 0.01) iPos.addScaledVector(iFwd,   step * Math.max(-1, Math.min(1, fbIn)))
@@ -1688,6 +1701,17 @@ function updateInterior(dt, now, joyYaw, joyPitch, gyroD) {
   if (!firstPerson) picMove = null
   if (picMove) movePicture(dt)   // 移っている間は操作より優先
   picFocus = firstPerson && def.pictures && !picMove ? snapToPicture(def.pictures, dt, turnIn, gyroPitching ? 1 : pitchIn, Math.abs(fbIn) > 0.01 || Math.abs(lrIn) > 0.01) : null
+  // ベンチ（室内に seats があるとき）: 屋外と同じく、動かしていなければ真ん中へ吸い付き、乗っている間は低くする
+  const iMoving = Math.abs(fbIn) > 0.01 || Math.abs(lrIn) > 0.01
+  if (def.seats) {
+    if (!iMoving) {
+      let best = null, bestD = BENCH_SNAP_DIST
+      for (const b of def.seats) { const d = Math.hypot(iPos.x - b.x, iPos.z - b.z); if (d < bestD) { best = b; bestD = d } }
+      if (best) { const k = 1 - Math.exp(-BENCH_SNAP_RATE * dt); iPos.x += (best.x - iPos.x) * k; iPos.z += (best.z - iPos.z) * k }
+    }
+    const sitting = !iMoving && !!def.seatAt(iPos.x, iPos.z)
+    benchSit += ((sitting ? 1 : 0) - benchSit) * (1 - Math.exp(-dt / BENCH_SIT_TAU))
+  } else benchSit = 0
   def.resolve(iPos, INTERIOR_BODY_R, SAB_HEIGHT)
   iPos.y = def.floorAt(iPos.x, iPos.z, iPos.y)
 
@@ -1700,8 +1724,8 @@ function updateInterior(dt, now, joyYaw, joyPitch, gyroD) {
   // sabちゃん配置（屋外と同じく local Y=上、local Z=前）
   _iMat.makeBasis(_iRight.crossVectors(_iUp, iFwd), _iUp, iFwd)
   sabchan.group.setRotationFromMatrix(_iMat)
-  _iSab.copy(iPos).setY(iPos.y + SAB_FOOT_OFFSET + INTERIOR_LIFT)
-  sabchan.group.position.copy(_iSab).setY(_iSab.y + Math.sin(now * 0.00035) * 0.1)
+  _iSab.copy(iPos).setY(iPos.y + SAB_FOOT_OFFSET + INTERIOR_LIFT - INTERIOR_SIT_DROP * benchSit)   // ベンチに吸い付いている間は低く
+  sabchan.group.position.copy(_iSab).setY(_iSab.y + Math.sin(now * 0.00035) * 0.1 * (1 - 0.5 * benchSit))   // ベンチに吸い付いている間は上下を小さく
   animateSabParts(now)
 
   // 主観モード: sabちゃんの位置、床から FP_EYE_H の高さから前を見る
