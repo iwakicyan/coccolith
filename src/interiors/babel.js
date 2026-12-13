@@ -25,8 +25,17 @@ const tierR  = t => PANEL / (2 * Math.sin(Math.PI / TIER_SIDES[t]))   // t 段�
 const PILLAR = { r: 8, seg: 10 }     // 真ん中の円柱（半径・角の数）。天井まで伸びるので、いちばん上の四角い段（辺までの距離 10m）に収まる太さ
 const DOOR   = { w: 3.6, h: 5.85, t: 0.12 }  // 出入り口のアーチ（幅・高さ（アーチの頂点まで）・厚み）。外観の入り口と同じ大きさ
 const WIN    = { w: 1.2, h: 2.4, gap: 6 }   // 窓のアーチ（幅・高さ・だいたいの間隔）。2 段目から上の、段の高さの真ん中に置く
-const TOP_LIGHT = { y: 75, intensity: 5000, ambient: 0.35, hemi: 0.5 }   // 上からの明かり（高さ・強さ（減衰 2）・まわりの光の強さ）
-const COLOR  = { wall: 0xcbc8c0, floor: 0x6b6964, ceil: 0x4a4844, pillar: 0x6b6964, dark: 0x000000, top: 0x000000, door: 0x000000, line: 0x5a5852 }
+// 明かり（ドラマティックに）: 斜め上から差し込む暖かい強い光（key）が、円柱・ベンチの影を床と壁に落とす
+//   影の側は青みのある弱い光（ambient・hemisphere）だけにして暗く沈ませる。上の段の壁がほのかに明るいよう、天井の上の 1 点の光（top）も弱く残す
+//   key.dir: 光の来る向き（中心から光の方へ。y が上）。仰角 約 50°で、円柱の影が床を 40m ほど横切る
+const LIGHT = {
+  key: { color: 0xffd29a, intensity: 2.6, dir: [-0.55, 1, 0.38], shadowMap: 2048 },
+  top: { color: 0xfff0dc, intensity: 1800, y: 75 },
+  ambient: { color: 0x8090b0, intensity: 0.06 },
+  hemi: { sky: 0x7d8fb5, ground: 0x2a2826, intensity: 0.22 },
+  background: 0x0c0b10,
+}
+const COLOR  = { wall: 0xcbc8c0, wallFlat: 0x7d7870, wallFlatBottom: 0x665c52, floor: 0x6b6964, ceil: 0x4a4844, pillar: 0x6b6964, dark: 0x000000, top: 0x000000, door: 0x000000, line: 0x5a5852 }
 
 const STEP = Math.PI * 2 / SIDES
 const R_IN = R * Math.cos(STEP / 2)   // 中心から壁の辺までの距離（当たり判定は内接円）
@@ -37,6 +46,19 @@ const EXITS = [['西', 0], ['北', Math.PI / 2], ['東', Math.PI], ['南', Math.
 // ベンチ: 出入り口と円柱の真ん中に 1 つずつ（4 つ）。長い辺を出入り口→円柱の道と直角に、座る側（正面）を出入り口へ向ける
 //   大きさは外のベンチと同じ（幅 3.5m）。沈める量は外（1m）より浅く 0.5m。外と同じく上に乗れて、乗ると真ん中へ吸い付いて座る（main.js の updateInterior。seats・seatAt）
 const BENCH_W = 3.5, BENCH_SINK = 0.5
+
+// 壁の電球: いちばん下の段の壁 1 面につき 1 つ（20 個）。外の夜の側のベンチの屋根の豆電球と同じ形（短いコードで下げた電球と、四角いシェード）を BULB.scale 倍にして、
+//   壁の真ん中の高さ BULB.y から腕（ブラケット）で部屋の内へ出して下げる。いつも白く点いている（発光だけ。光源は置かない）
+//   寸法は屋根の豆電球の単位（scale 倍する前）
+const BULB = {
+  scale: 3, y: 9.4,                 // 倍率・腕の付け根の床からの高さ (m)。1 段目の天井（棚、10m）のすぐ下
+  r: 0.11, squash: 0.8, cord: 0.15, arm: 0.35,   // 電球の半径・縦の倍率（1 より小さいと縦につぶれる）・コードの長さ・腕の長さ
+  drop: 0.04,    // 電球の下の端がシェードの下の端から出る量
+  tilt: 20,      // シェードと電球を、コードの先を軸に壁の側へ傾ける角度（度）
+  shade: { h: 0.22, top: 0.08, bottom: 0.26 },   // シェード（高さ・上と下の正方形の辺の半分）
+  color: 0xffffff, glow: 0xffffff, glowIntensity: 1.0,   // 白く光る
+  cordColor: 0x3a3028, shadeColor: 0x4a2c1a,
+}
 const BENCH_K = BENCH_W / BENCH_BOUNDS.w
 const BENCH_DIST = (R_IN + PILLAR.r * Math.cos(Math.PI / PILLAR.seg)) / 2   // 中心からの距離（出入り口の壁と円柱の面の真ん中）
 const BENCHES = EXITS.map(e => ({
@@ -117,26 +139,39 @@ function archShape(w, h) {
 
 export function createBabelInterior() {
   const scene = new THREE.Scene()
-  scene.background = new THREE.Color(0x1e1c22)
-  // 明かり: 天井より上（中心の真上 TOP_LIGHT.y）の 1 点から照らす。距離で弱まるので、上の段の壁ほど明るく、下の段・床の縁ほど暗い
-  //   床は真ん中ほど明るい。段の境目の棚（下向き）と天井には当たらない。まわりの光（ambient・hemisphere）は暗いところが黒くつぶれない程度に弱く
-  scene.add(new THREE.AmbientLight(0xffffff, TOP_LIGHT.ambient))
-  scene.add(new THREE.HemisphereLight(0xfff2dc, 0x3a3836, TOP_LIGHT.hemi))
-  const top = new THREE.PointLight(0xfff0dc, TOP_LIGHT.intensity, 0, 2)
-  top.position.set(0, TOP_LIGHT.y, 0)
+  scene.background = new THREE.Color(LIGHT.background)
+  // 明かり（LIGHT）。影を落とすのは円柱・ベンチ（と sabちゃん）だけ。壁・天井・段の棚は光の通り道にあっても影を落とさない（外から差し込む光に見せるため。棚は上から見ると床の外側を全部覆うので）
+  scene.add(new THREE.AmbientLight(LIGHT.ambient.color, LIGHT.ambient.intensity))
+  scene.add(new THREE.HemisphereLight(LIGHT.hemi.sky, LIGHT.hemi.ground, LIGHT.hemi.intensity))
+  const top = new THREE.PointLight(LIGHT.top.color, LIGHT.top.intensity, 0, 2)
+  top.position.set(0, LIGHT.top.y, 0)
   scene.add(top)
+  {
+    const k = LIGHT.key, key = new THREE.DirectionalLight(k.color, k.intensity)
+    key.position.set(...k.dir).normalize().multiplyScalar(120)
+    key.castShadow = true
+    const sc = key.shadow.camera
+    sc.left = sc.bottom = -75; sc.right = sc.top = 75; sc.near = 1; sc.far = 260   // 部屋全体（半径 64m・高さ 50m）を収める
+    key.shadow.mapSize.set(k.shadowMap, k.shadowMap)
+    key.shadow.bias = -0.0005
+    key.shadow.normalBias = 0.08
+    scene.add(key, key.target)   // target は原点（部屋の真ん中）
+  }
 
   // 面は少し奥へずらして描き、角に重なる輪郭線とのチラつきを防ぐ
   const surface = (color) => new THREE.MeshLambertMaterial({ color, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 })
-  const mWall = surface(COLOR.wall), mFloor = (t => new THREE.MeshLambertMaterial({ map: t, bumpMap: t, bumpScale: FLOOR_TEX.bump, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 }))(floorTexture(COLOR.floor)), mCeil = surface(COLOR.ceil), mPillar = surface(COLOR.pillar)
+  const mWall = surface(COLOR.wall), mFloor = (t => new THREE.MeshLambertMaterial({ map: t, bumpMap: t, bumpScale: FLOOR_TEX.bump, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 }))(floorTexture(COLOR.floor)), mCeil = surface(COLOR.ceil)
+  const mPillar = new THREE.MeshLambertMaterial({ color: COLOR.pillar, flatShading: true, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 })   // 円柱は面ごとに平らな陰影
   const mDark = new THREE.MeshLambertMaterial({ color: COLOR.dark })
   const mDoor = new THREE.MeshLambertMaterial({ color: COLOR.door })
   const mLine = new THREE.LineBasicMaterial({ color: COLOR.line })
 
   const solids = []   // カメラの視線を遮ったら隠す対象
-  const add = (mesh, outline = false) => {
+  const add = (mesh, outline = false, cast = false) => {
     scene.add(mesh)
     solids.push(mesh)
+    mesh.receiveShadow = true
+    mesh.castShadow = cast
     if (outline) mesh.add(new THREE.LineSegments(new THREE.EdgesGeometry(mesh.geometry, 20), mLine))   // 子にして一緒に隠れるように
     return mesh
   }
@@ -154,10 +189,20 @@ export function createBabelInterior() {
   add(new THREE.Mesh(new THREE.ShapeGeometry(new THREE.Shape(polygon(TIERS - 1))).rotateX(Math.PI / 2).translate(0, H, 0), surface(COLOR.top)))   // いちばん上（四角）の天井
 
   // 壁: 段ごと・辺ごとに 1 枚（カメラとの間に入った所だけ隠れるように）。中を向いた面
+  //   いちばん下の段は明かりの影響を受けない（影も落ちない）。色は上半分が COLOR.wallFlat、半分から下は床に近いほど COLOR.wallFlatBottom（頂点の色で縦に変える）
+  const mWallFlat = new THREE.MeshBasicMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 })
+  const flatTop = new THREE.Color(COLOR.wallFlat), flatBottom = new THREE.Color(COLOR.wallFlatBottom)
+  const withFlatColors = g => {
+    const pos = g.attributes.position, col = new Float32Array(pos.count * 3), c = new THREE.Color()
+    for (let i = 0; i < pos.count; i++) c.lerpColors(flatBottom, flatTop, Math.min(1, (pos.getY(i) / TIER_H + 0.5) * 2)).toArray(col, i * 3)   // PlaneGeometry の y は -H/2〜H/2。真ん中の高さ（y = 0）から上は上の色
+    g.setAttribute('color', new THREE.BufferAttribute(col, 3))
+    return g
+  }
   for (let t = 0; t < TIERS; t++) {
     for (let k = 0; k < TIER_SIDES[t]; k++) {
       const [x0, z0] = corner(k - 1, t), [x1, z1] = corner(k, t)
-      const wall = new THREE.Mesh(new THREE.PlaneGeometry(Math.hypot(x1 - x0, z1 - z0), TIER_H), mWall)
+      const geo = new THREE.PlaneGeometry(Math.hypot(x1 - x0, z1 - z0), TIER_H, 1, t === 0 ? 2 : 1)   // いちばん下の段は真ん中の高さにも頂点（色の変わり目）
+      const wall = new THREE.Mesh(t === 0 ? withFlatColors(geo) : geo, t === 0 ? mWallFlat : mWall)
       wall.position.set((x0 + x1) / 2, (t + 0.5) * TIER_H, (z0 + z1) / 2)
       wall.rotation.y = Math.atan2(-(x0 + x1), -(z0 + z1))   // 表（+z）を中心へ
       add(wall, true)
@@ -165,7 +210,7 @@ export function createBabelInterior() {
   }
 
   // 真ん中の円柱（天井まで）
-  add(new THREE.Mesh(new THREE.CylinderGeometry(PILLAR.r, PILLAR.r, H, PILLAR.seg).translate(0, H / 2, 0), mPillar), true)
+  add(new THREE.Mesh(new THREE.CylinderGeometry(PILLAR.r, PILLAR.r, H, PILLAR.seg).translate(0, H / 2, 0), mPillar), true, true)
 
   // 窓のアーチ: 2 段目から上の段ごと・辺ごとに、だいたい gap 間隔で均等に並べる（壁から 0.03m 浮かせた黒い板）。出入り口のある 1 段目には付けない
   {
@@ -204,7 +249,45 @@ export function createBabelInterior() {
       const th = (i + 0.5) * Math.PI * 2 / PILLAR.seg
       pgeos.push(geo.clone().rotateY(th).translate((pIn + 0.03) * Math.sin(th), py, (pIn + 0.03) * Math.cos(th)))   // 表（+z）を外向きへ
     }
-    scene.add(new THREE.Mesh(mergeGeometries(pgeos), mWall))
+    const pw = new THREE.Mesh(mergeGeometries(pgeos), mWall)
+    pw.receiveShadow = true   // 円柱の影の側では窓も暗く
+    scene.add(pw)
+  }
+
+  // 壁の電球（BULB）: いちばん下の段の辺の真ん中ごと。group の原点 = 壁の面の上の腕の付け根、+z が部屋の内側
+  {
+    const B = BULB, sh = B.shade
+    const bulbGeo = new THREE.SphereGeometry(B.r, 10, 8).scale(1, B.squash, 1)
+    const shadeGeo = new THREE.CylinderGeometry(sh.top * Math.SQRT2, sh.bottom * Math.SQRT2, sh.h, 4, 1, true)
+    const armGeo = new THREE.BoxGeometry(0.03, 0.03, B.arm).translate(0, 0, B.arm / 2)
+    const cordGeo = new THREE.BoxGeometry(0.015, B.cord, 0.015)
+    const mBulb = new THREE.MeshLambertMaterial({ color: B.color, emissive: B.glow, emissiveIntensity: B.glowIntensity })
+    const mCord = new THREE.MeshLambertMaterial({ color: B.cordColor })
+    const mShade = new THREE.MeshLambertMaterial({ color: B.shadeColor, side: THREE.DoubleSide, flatShading: true })
+    for (let k = 0; k < SIDES; k++) {
+      const a = k * STEP
+      const g = new THREE.Group()
+      g.position.set(R_IN * Math.cos(a), B.y, R_IN * Math.sin(a))
+      g.rotation.y = Math.atan2(-Math.cos(a), -Math.sin(a))
+      g.scale.setScalar(B.scale)
+      const arm = new THREE.Mesh(armGeo, mCord)
+      const cord = new THREE.Mesh(cordGeo, mCord)
+      cord.position.set(0, -B.cord / 2, B.arm)
+      // シェードと電球はコードの先（lamp の原点）から下げ、まとめて壁の側（-z）へ tilt 度傾ける
+      //   シェードの上の端はコードの先の少し上（コードは上の穴を通る）。四角の辺を壁にそろえる。電球はシェードの下の端から drop だけ出す
+      const lamp = new THREE.Group()
+      lamp.position.set(0, -B.cord, B.arm)
+      lamp.rotation.x = THREE.MathUtils.degToRad(B.tilt)   // +x 回りに回すと、下の端が -z（壁）の側へ向く
+      const shade = new THREE.Mesh(shadeGeo, mShade)
+      shade.position.y = 0.07 - sh.h / 2
+      shade.rotation.y = Math.PI / 4
+      const bulb = new THREE.Mesh(bulbGeo, mBulb)
+      bulb.position.y = 0.07 - sh.h - B.drop + B.r * B.squash
+      lamp.add(shade, bulb)
+      for (const m of [arm, cord, shade]) m.castShadow = true
+      g.add(arm, cord, lamp)
+      scene.add(g)
+    }
   }
 
   // ベンチ（BENCHES）
@@ -213,7 +296,7 @@ export function createBabelInterior() {
     bench.position.set(b.x, -BENCH_SINK, b.z)
     bench.rotation.y = b.rotY
     scene.add(bench)
-    bench.traverse(o => { if (o.isMesh) solids.push(o) })   // カメラとの間に入ったら隠す
+    bench.traverse(o => { if (o.isMesh) { solids.push(o); o.castShadow = o.receiveShadow = true } })   // カメラとの間に入ったら隠す
   }
 
   // 出入り口のアーチ（東西南北）。原点 = 扉の下端の真ん中、+z が部屋の内側
