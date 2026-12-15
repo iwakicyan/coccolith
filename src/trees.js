@@ -23,7 +23,7 @@ import { dirOf } from './util.js'
 //  ほかに avoid で渡した点のまわりも避ける（外接球では測れないもの：まとめて 1 つにした土手・動く gondola の通り道・光の粒のヤナギ）
 //    avoid: [{ dirs: 点（単位ベクトル）の配列, r: 点から木の梢の縁までにあける長さ (m) }]
 //
-//  描く回数を減らすため、緯度・経度 30° ごとの区画で木をまとめて、マテリアルごとに 1 メッシュにする（mergeStatic）。区画ごとなので星の裏の区画は描かない（horizonCull.js）
+//  描く回数を減らすため、緯度・経度 60° ごとの区画で木をまとめて、マテリアルごとに 1 メッシュにする（mergeStatic）。区画ごとなので星の裏の区画は描かない（horizonCull.js）
 //  影と光はランドマークと同じ：太陽の側（区画の真ん中が x > 0）の区画だけ影を落とし、影は受けない。夜の側の区画は太陽の光を受けない（userData.noSun → main.js の ignoreSun）
 // ============================================================
 
@@ -65,7 +65,7 @@ export const TREE_PLANTINGS = [
   ] },
 ]
 
-const CHUNK_DEG = 30          // まとめる区画の大きさ（緯度・経度 °）
+const CHUNK_DEG = 60          // まとめる区画の大きさ（緯度・経度 °）
 const CLEAR = 1               // 梢の縁から建物・緑でないところまであける (m)
 const SINK = 0.15             // 根もとを地面に沈める量（1 倍のとき。倍率を掛ける）(m)
 const TRIES_PER_TREE = 80     // 1 本あたり場所を引き直す回数の上限
@@ -81,13 +81,15 @@ export function plantTrees({ scene, obstacles: obstacleRoots, surface, landColor
   const planted = []   // ばらまいた木 { dir, gap, tree }
   const placedAt = []  // at で植えた木 { dir, tree }
   const chunks = new Map()
+  const matsByKind = new Map()
 
   for (const p of plantings) {
     const kind = TREE_KINDS[p.kind]
     const rng = Alea(p.seed)
     const areaDir = p.area && dirOf(p.area.lat, p.area.lon)
     const areaCos = p.area && Math.cos(p.area.r / (R_C + LAND_LIFT))
-    const mats = new Map()   // 色 → マテリアル（区画ごとに 1 メッシュへまとめられるよう、同じ色は同じマテリアルにする）
+    if (!matsByKind.has(p.kind)) matsByKind.set(p.kind, new Map())
+    const mats = matsByKind.get(p.kind)   // 色 → マテリアル（区画ごとに 1 メッシュへまとめられるよう、同じ種類・同じ色の木は、植え方の行が違っても同じマテリアルにする）
     const makeTree = (dir, ground, scale, yaw) => {
       const tree = kind.create()
       tree.traverse(o => {
