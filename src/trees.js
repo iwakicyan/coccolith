@@ -48,6 +48,8 @@ export const TREE_PLANTINGS = [
     { lat: -71, lon: -112.3 }, { lat: -70.4, lon: -110 }, { lat: 46, lon: -77.8 },
     { lat: -47.4, lon: -80.5 }, { lat: -50.4, lon: -77 },
     { lat: -63, lon: -96 }, { lat: -65, lon: -93 }, { lat: -66, lon: -95.2 }, { lat: -66.6, lon: -80 }, { lat: -65, lon: -78 },
+    { lat: 30.5, lon: 162.3 }, { lat: 24.7, lon: 160 }, { lat: 40, lon: 168 }, { lat: 38, lon: 168 },
+    { lat: 73, lon: -8 }, { lat: 72, lon: -9 }, { lat: 72, lon: -5 }, { lat: 68.4, lon: -12 }, { lat: 67, lon: -15 },
   ] },
 ]
 
