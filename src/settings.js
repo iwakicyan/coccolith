@@ -36,6 +36,8 @@ const VIEWS = [
 ]
 const rowOf = {}   // 視点 id → パネルの行
 const outdoorViewEls = []   // 「屋外の視点」の見出しと行（屋外にいるときだけ出す）
+const indoorViewEls = []    // 「屋内の視点」の見出しと行（室内にいるときだけ出す）
+let syncIndoorView = () => {}   // 屋内の視点のボタンを今の視点にそろえる（室内の視点は俯瞰ボタンでも変わるので、showSettingsFor のたびに呼ぶ）
 export const handleInvert = Object.fromEntries(VIEWS.map(v => [v.id, { x: false, y: false }]))
 // 移動速度の倍率（屋外・室内とも）。main.js が毎フレーム読む
 export const moveSpeed = { k: 1 }
@@ -96,7 +98,8 @@ function save() {
 export const invSign = on => (on ? -1 : 1)
 
 // onOutdoorView: 屋外の視点を切り替えたときに呼ぶ（main.js が sabちゃんの表示などをそろえる）
-export function initSettings(btn, panel, { onOutdoorView } = {}) {
+// indoorFp: 室内が主観か（main.js の firstPerson）/ onIndoorView(fp): 屋内の視点のボタンを押したときに呼ぶ（main.js が切り替える）
+export function initSettings(btn, panel, { onOutdoorView, indoorFp = () => false, onIndoorView } = {}) {
   load()
   btn.innerHTML = ICON_GEAR
   const relabels = []   // 言語が変わったときに文言を書き直す関数
@@ -180,7 +183,7 @@ export function initSettings(btn, panel, { onOutdoorView } = {}) {
   syncSpeed()
   speedRow.append(speedSlider, speedVal)
 
-  // 屋外の視点（後ろから / 主観から1つ選ぶ）。室内の視点は 俯瞰ボタンで切り替えるので、屋外にいるときだけ出す
+  // 屋外の視点（後ろから / 主観から1つ選ぶ）。屋外にいるときだけ出す
   const viewTitle = document.createElement('div')
   viewTitle.className = 'set-title'
   relabel(() => { viewTitle.textContent = t('outdoorView') })
@@ -209,6 +212,34 @@ export function initSettings(btn, panel, { onOutdoorView } = {}) {
   })
   syncView()
   viewRow.append(...viewBtns)
+
+  // 屋内の視点（後ろから / 主観から1つ選ぶ）。室内にいるときだけ出す。俯瞰ボタンでも切り替わる。入るたびに後ろからに戻る（保存しない）
+  const inViewTitle = document.createElement('div')
+  inViewTitle.className = 'set-title'
+  relabel(() => { inViewTitle.textContent = t('indoorView') })
+  const inViewRow = document.createElement('div')
+  inViewRow.className = 'set-row'
+  indoorViewEls.push(inViewTitle, inViewRow)
+  const inViewBtns = [[false, 'viewBack'], [true, 'viewFp']].map(([fp, key]) => {
+    const b = document.createElement('button')
+    b.className = 'set-speed'
+    relabel(() => {
+      b.textContent = t(key)
+      b.setAttribute('aria-label', t('indoorViewTo', t(key)))
+    })
+    b.addEventListener('click', () => {
+      b.blur()
+      if (fp !== indoorFp()) onIndoorView?.(fp)   // main.js が切り替えて showSettingsFor を呼ぶので、ボタンもそこでそろう
+    })
+    return b
+  })
+  syncIndoorView = () => inViewBtns.forEach((b, i) => {
+    const on = (i === 1) === indoorFp()
+    b.classList.toggle('on', on)
+    b.setAttribute('aria-pressed', on)
+  })
+  syncIndoorView()
+  inViewRow.append(...inViewBtns)
 
   // 移動のしかた（スイッチON / スワイプのみ から1つ選ぶ）
   const moveTitle = document.createElement('div')
@@ -274,7 +305,7 @@ export function initSettings(btn, panel, { onOutdoorView } = {}) {
     gyroEls.push(gyroTitle, gyroRow)
   }
   onLangChange(() => relabels.forEach(fn => fn()))   // 最初の書き込みもここで
-  panel.append(langTitle, langRow, viewTitle, viewRow, moveTitle, moveRow, ...gyroEls, title, ...rows, speedTitle, speedRow)
+  panel.append(langTitle, langRow, viewTitle, viewRow, inViewTitle, inViewRow, moveTitle, moveRow, ...gyroEls, title, ...rows, speedTitle, speedRow)
 
   const setOpen = open => {
     panel.classList.toggle('open', open)
@@ -298,6 +329,8 @@ export function showSettingsFor({ overview, interior }) {
     if (rowOf[v.id]) rowOf[v.id].hidden = !on
   }
   for (const el of outdoorViewEls) el.hidden = !!interior
+  for (const el of indoorViewEls) el.hidden = !interior
+  syncIndoorView()
   // スワイプのみのとき、スワイプが効く場面（外で後ろからの視点）だけ直進ボタンと右のハンドルを隠す（index.html の body.hide-drive）
   document.body.classList.toggle('hide-drive', moveMode.swipeOnly && !interior && !overview && !outdoorView.fp)
 }

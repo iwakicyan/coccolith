@@ -1236,7 +1236,11 @@ initJoysticks()
 initFullscreenButton(document.getElementById('fs-btn'))
 sfx.initSoundButton(document.getElementById('sound-btn'))
 initHelp(document.getElementById('help-btn'), document.getElementById('help'))
-initSettings(document.getElementById('settings-btn'), document.getElementById('settings'), { onOutdoorView: updateTabBtn })
+initSettings(document.getElementById('settings-btn'), document.getElementById('settings'), {
+  onOutdoorView: updateTabBtn,
+  indoorFp: () => firstPerson,
+  onIndoorView: fp => { if (interior && !transitioning) setFirstPerson(fp) },   // 俯瞰ボタン（Tab）と同じ切り替え
+})
 onLangChange(updateTabBtnLabel)
 updateTabBtn()   // 前回の設定が屋外の主観なら、始めから sabちゃんを隠す
 // 訪問者数（開発サーバー・撮影モードでは数えない）
