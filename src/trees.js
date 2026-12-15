@@ -1,0 +1,204 @@
+import * as THREE from 'three'
+import Alea from 'alea'
+import { createTree1 } from '../my-3d-parts/parts/tree1.js'
+import { mergeStatic } from '../my-3d-parts/parts/mergeStatic.js'
+import { R_C, LAND_LIFT } from './constants.js'
+import { dirOf } from './util.js'
+
+// ============================================================
+//  木をまとめて植える
+//  TREE_PLANTINGS に 1 行書くと、その種類の木を count 本、緑の地面（道・山・島[GF]・海ではないところ）のあいているところにばらまく
+//    kind: 木の種類（TREE_KINDS のキー）/ count: 本数 / seed: 乱数の種（同じ種なら毎回同じ所に生える）
+//    scale: [最小, 最大] 大きさの倍率（木１は 1 倍で高さ 3.2m ほど）/ gap: 木どうしをこれ (m) 以上離す
+//    area: { lat, lon, r } を付けると、その真ん中から r (m) の円の中だけに植える（省略時は星じゅう）
+//
+//  緑の地面かどうかは地形メッシュの頂点の色で見る（coccolith.js の地表は緯度・経度に 64 分割した球で、頂点ごとに陸・道・山・島・海の色を塗っている）
+//    木の根もとと、梢の縁より 1m 外の 6 か所が、どれも「4 隅の頂点がみな緑（LAND_COLOR / LAND_COLOR_N）のマス」に入っていれば緑の地面とする
+//    道や海岸・山すそと色が混じるマスは避けるので、道の縁からは少し離れる
+//  建物などのあいている所かは、植える前にシーンにあるメッシュの外接球から、梢の半径 + 1m 離れているかで見る（InstancedMesh はインスタンスごと）
+//    草地・地面に貼ったドット絵（userData.groundCover）と、星を覆う大きなもの（半径 200m より大きい）、地面から 15m より上に浮いているものは見ない
+//
+//  描く回数を減らすため、緯度・経度 30° ごとの区画で木をまとめて、マテリアルごとに 1 メッシュにする（mergeStatic）。区画ごとなので星の裏の区画は描かない（horizonCull.js）
+//  影と光はランドマークと同じ：太陽の側（区画の真ん中が x > 0）の区画だけ影を落とし、影は受けない。夜の側の区画は太陽の光を受けない（userData.noSun → main.js の ignoreSun）
+// ============================================================
+
+export const TREE_KINDS = {
+  tree1: { create: createTree1, canopy: 1.6 },   // canopy: 1 倍のときの梢の半径 (m)
+}
+
+export const TREE_PLANTINGS = [
+  { kind: 'tree1', count: 150, seed: 'tree1', scale: [1.6, 2.4], gap: 10 },
+]
+
+const CHUNK_DEG = 30          // まとめる区画の大きさ（緯度・経度 °）
+const CLEAR = 1               // 梢の縁から建物・緑でないところまであける (m)
+const SINK = 0.15             // 根もとを地面に沈める量（1 倍のとき。倍率を掛ける）(m)
+const TRIES_PER_TREE = 80     // 1 本あたり場所を引き直す回数の上限
+
+// plantTrees({ scene, surface, landColors })
+//   surface: coccolith.js の地表メッシュ（64 分割の SphereGeometry を押し出したもの）/ landColors: 緑の頂点の色（THREE.Color の配列）
+//   シーンに木を足して、植えた本数を返す。シーンにほかのものを置き終わってから呼ぶ
+export function plantTrees({ scene, surface, landColors, plantings = TREE_PLANTINGS }) {
+  const green = greenGround(surface, landColors)
+  const obstacles = collectObstacles(scene)
+  const planted = []   // { dir, gap }
+  const chunks = new Map()
+
+  for (const p of plantings) {
+    const kind = TREE_KINDS[p.kind]
+    const rng = Alea(p.seed)
+    const areaDir = p.area && dirOf(p.area.lat, p.area.lon)
+    const areaCos = p.area && Math.cos(p.area.r / (R_C + LAND_LIFT))
+    const mats = new Map()   // 色 → マテリアル（区画ごとに 1 メッシュへまとめられるよう、同じ色は同じマテリアルにする）
+    let n = 0
+    for (let t = 0; n < p.count && t < p.count * TRIES_PER_TREE; t++) {
+      const dir = p.area ? randomDirInCap(rng, areaDir, areaCos) : randomDir(rng)
+      const scale = p.scale[0] + rng() * (p.scale[1] - p.scale[0])
+      const yaw = rng() * Math.PI * 2
+      const reach = kind.canopy * scale + CLEAR
+      if (planted.some(o => o.dir.angleTo(dir) * R_C < Math.max(o.gap, p.gap))) continue
+      const ground = green.heightAt(dir)
+      if (ground === null || !aroundIs(dir, reach, d => green.heightAt(d) !== null)) continue
+      const base = dir.clone().multiplyScalar(ground - SINK * scale)
+      if (obstacles.some(o => base.distanceTo(o.center) < o.radius + reach)) continue
+
+      const tree = kind.create()
+      tree.traverse(o => {
+        if (!o.isMesh) return
+        const key = o.material.color.getHex()
+        if (!mats.has(key)) mats.set(key, o.material)
+        o.material = mats.get(key)
+      })
+      tree.position.copy(base)
+      tree.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir)
+        .multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), yaw))
+      tree.scale.setScalar(scale)
+      chunkOf(chunks, dir).push(tree)
+      planted.push({ dir, gap: p.gap })
+      n++
+    }
+  }
+
+  for (const trees of chunks.values()) {
+    // 区画の根もとを木の真ん中の地面に立て、木をその下へ移す（ワールドでの位置はそのまま）
+    const mid = trees.reduce((s, t) => s.add(t.position), new THREE.Vector3()).normalize()
+    const root = new THREE.Group()
+    root.position.copy(mid).multiplyScalar(R_C + LAND_LIFT)
+    root.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), mid)
+    scene.add(root)
+    root.updateMatrixWorld(true)
+    const cast = root.position.x > 0
+    for (const t of trees) {
+      root.attach(t)
+      t.traverse(o => { if (o.isMesh) { o.castShadow = cast; o.receiveShadow = false } })
+    }
+    if (!cast) root.userData.noSun = true
+    mergeStatic(root)
+  }
+  return planted.length
+}
+
+// 緑の地面の高さを測る。緑でなければ null
+//   地表は SphereGeometry(R_C, 64, 64) の頂点を外へ押し出しただけなので、向きからマスがすぐ分かる（レイキャストで全部の三角形を見なくてよい）
+function greenGround(surface, landColors) {
+  const geo = surface.geometry
+  const { widthSegments: W, heightSegments: H } = geo.parameters
+  const pos = geo.attributes.position, col = geo.attributes.color
+  const c = new THREE.Color()
+  const isGreen = new Uint8Array(pos.count)
+  for (let i = 0; i < pos.count; i++) {
+    c.fromBufferAttribute(col, i)
+    // 頂点の色は Float32 で入っているので、少しの差は同じ色とみなす
+    isGreen[i] = landColors.some(l => Math.abs(l.r - c.r) + Math.abs(l.g - c.g) + Math.abs(l.b - c.b) < 1e-4) ? 1 : 0
+  }
+  surface.updateMatrixWorld(true)
+  const toLocal = surface.matrixWorld.clone().invert()
+  const ray = new THREE.Ray(), hit = new THREE.Vector3()
+  const a = new THREE.Vector3(), b = new THREE.Vector3(), cc = new THREE.Vector3(), d = new THREE.Vector3()
+  const local = new THREE.Vector3()
+
+  function heightAt(dir) {
+    local.copy(dir).transformDirection(toLocal)
+    // SphereGeometry の頂点 (ix, iy): x = -cos(2πu)·sin(πv), y = cos(πv), z = sin(2πu)·sin(πv)（u = ix/W, v = iy/H）
+    let u = Math.atan2(local.z, -local.x) / (Math.PI * 2)
+    if (u < 0) u += 1
+    const v = Math.acos(THREE.MathUtils.clamp(local.y, -1, 1)) / Math.PI
+    const ix = Math.min(W - 1, Math.floor(u * W)), iy = Math.min(H - 1, Math.floor(v * H))
+    const ia = iy * (W + 1) + ix, ib = (iy + 1) * (W + 1) + ix, ic = ib + 1, id = ia + 1
+    if (!(isGreen[ia] && isGreen[ib] && isGreen[ic] && isGreen[id])) return null
+    a.fromBufferAttribute(pos, ia); b.fromBufferAttribute(pos, ib)
+    cc.fromBufferAttribute(pos, ic); d.fromBufferAttribute(pos, id)
+    ray.origin.copy(local).multiplyScalar(R_C * 2)
+    ray.direction.copy(local).negate()
+    // 三角形の分け方は SphereGeometry と同じ（(iy, ix+1)・(iy, ix)・(iy+1, ix+1) と (iy, ix)・(iy+1, ix)・(iy+1, ix+1)）
+    const p = ray.intersectTriangle(d, a, cc, false, hit) ?? ray.intersectTriangle(a, b, cc, false, hit)
+    return p ? p.length() : null
+  }
+  return { heightAt }
+}
+
+// シーンにあるメッシュの外接球（ワールド座標）を集める
+function collectObstacles(scene) {
+  scene.updateMatrixWorld(true)
+  const out = []
+  const s = new THREE.Sphere(), m = new THREE.Matrix4()
+  const add = () => {
+    if (s.radius > 200) return                                    // 星を覆う大きなもの（地表・海・空）
+    if (s.center.length() - s.radius > R_C + LAND_LIFT + 15) return   // 高く浮いているもの（雲など）
+    out.push({ center: s.center.clone(), radius: s.radius })
+  }
+  scene.traverse(o => {
+    if (!o.isMesh || o.userData.groundCover) return
+    const g = o.geometry
+    if (!g.boundingSphere) g.computeBoundingSphere()
+    if (o.isInstancedMesh) {
+      for (let i = 0; i < o.count; i++) {
+        o.getMatrixAt(i, m)
+        s.copy(g.boundingSphere).applyMatrix4(m.premultiply(o.matrixWorld)); add()
+      }
+    } else {
+      s.copy(g.boundingSphere).applyMatrix4(o.matrixWorld); add()
+    }
+  })
+  return out
+}
+
+// dir のまわり、地表に沿って dist (m) 離れた 6 か所が、どれも ok か
+const _t = new THREE.Vector3(), _u = new THREE.Vector3(), _q = new THREE.Vector3()
+function aroundIs(dir, dist, ok) {
+  _t.set(0, 1, 0).cross(dir)
+  if (_t.lengthSq() < 1e-6) _t.set(1, 0, 0).cross(dir)
+  _t.normalize(); _u.crossVectors(dir, _t)
+  const ang = dist / R_C
+  for (let k = 0; k < 6; k++) {
+    const a = k * Math.PI / 3
+    _q.copy(dir).multiplyScalar(Math.cos(ang))
+      .addScaledVector(_t, Math.sin(ang) * Math.cos(a)).addScaledVector(_u, Math.sin(ang) * Math.sin(a))
+    if (!ok(_q.clone().normalize())) return false
+  }
+  return true
+}
+
+function randomDir(rng) {
+  const y = rng() * 2 - 1, th = rng() * Math.PI * 2, r = Math.sqrt(1 - y * y)
+  return new THREE.Vector3(r * Math.cos(th), y, r * Math.sin(th))
+}
+
+// 向き c のまわり、cos が cosR 以上の円の中でまんべんなく
+function randomDirInCap(rng, c, cosR) {
+  const y = 1 - rng() * (1 - cosR), th = rng() * Math.PI * 2, r = Math.sqrt(1 - y * y)
+  const t = new THREE.Vector3(0, 1, 0).cross(c)
+  if (t.lengthSq() < 1e-6) t.set(1, 0, 0).cross(c)
+  t.normalize()
+  const u = new THREE.Vector3().crossVectors(c, t)
+  return c.clone().multiplyScalar(y).addScaledVector(t, r * Math.cos(th)).addScaledVector(u, r * Math.sin(th)).normalize()
+}
+
+// 向きの緯度・経度から区画を選ぶ
+function chunkOf(chunks, dir) {
+  const lat = Math.asin(THREE.MathUtils.clamp(dir.y, -1, 1)) * 180 / Math.PI
+  const lon = Math.atan2(dir.z, dir.x) * 180 / Math.PI
+  const key = `${Math.floor(lat / CHUNK_DEG)},${Math.floor(lon / CHUNK_DEG)}`
+  if (!chunks.has(key)) chunks.set(key, [])
+  return chunks.get(key)
+}

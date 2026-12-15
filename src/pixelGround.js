@@ -295,5 +295,6 @@ export function createPixelGround({ terrainGeo, segs, contains, center, tiles, n
   const mesh = new THREE.Mesh(geo, mat)
   mesh.receiveShadow = true
   mesh.name = name
+  mesh.userData.groundCover = true   // 木を植えるときにじゃまものとみなさない（trees.js）
   return mesh
 }

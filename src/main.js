@@ -13,7 +13,7 @@ import { initVisitCounter } from './visitCounter.js'
 import { isFlowerCutOpen } from './flowerCut.js'
 import { isPixelSceneOpen, openPixelScene } from './pixelScene.js'
 import { TREEHOUSE_PIXEL_LAYERS, TREEHOUSE_PIXEL_TEXT } from './pixelArt/treehouse.js'
-import { createCoccolith, R_OCEAN, OCEAN_COLOR_A, OCEAN_COLOR_B, GOJUNOTO_AT, CAKESTAND_AT, TREEHOUSE_AT, ROUTES, DOME, dirOf } from './coccolith.js'
+import { createCoccolith, R_OCEAN, OCEAN_COLOR_A, OCEAN_COLOR_B, GOJUNOTO_AT, CAKESTAND_AT, TREEHOUSE_AT, ROUTES, DOME, dirOf, LAND_COLOR, LAND_COLOR_N } from './coccolith.js'
 import { createMigration } from './migration.js'
 import { createVeth } from './veth.js'
 import { createCloud1, createFlatCloud } from './cloud1.js'
@@ -47,6 +47,7 @@ import * as sfx from './sfx.js'
 import { createSparkleFountain } from './sparkleFountain.js'
 import { createKurage, createKurageWander } from './kurage.js'
 import { createYanagi } from './yanagi.js'
+import { plantTrees } from './trees.js'
 import { createKaniWalkers } from './kani.js'
 import { createTsue } from '../my-3d-parts/parts/tsue.js'
 import { createEda } from '../my-3d-parts/parts/eda.js'
@@ -123,7 +124,7 @@ scene.add(ambient)
 
 
 // --- 天体 ---------------------------------------------------
-const { group: coccolith, terrainMeshes, oceanMesh, colliders, lamps, roofBulbs, coinSlot, flowerStand, jihankis, rasenPair, benchSeats, benchMeshes } = createCoccolith({ renderer })
+const { group: coccolith, terrainMeshes, surface: terrainSurface, oceanMesh, colliders, lamps, roofBulbs, coinSlot, flowerStand, jihankis, rasenPair, benchSeats, benchMeshes } = createCoccolith({ renderer })
 terrainMeshes.forEach(m => m.receiveShadow = true)
 // 地形に当たり判定の索引（BVH。three-mesh-bvh）をつけ、地面を測るレイキャストで三角形を総当たりしないようにする
 // （1 回 0.4ms → 0.008ms。索引を作るのは起動時に 6ms ほど）
@@ -2309,6 +2310,9 @@ const skyZones = [
   ...bigSpheres,
   { contains: p => p.distanceTo(domeCenter) < DOME.R, sky: new THREE.Color(DOME.BOTTOM), skyMesh: domeSky },
 ]
+
+// 木（trees.js の TREE_PLANTINGS）: 緑の地面の、道でも建物の足もとでもないところにまとめて植える。ほかのものを置き終わってから植える
+plantTrees({ scene, surface: terrainSurface, landColors: [new THREE.Color(LAND_COLOR), new THREE.Color(LAND_COLOR_N)] })
 
 // 地平線の向こう（星の裏）に隠れたものを描かない（horizonCull.js）。星はいちばん低い海底（356m）より少し小さい球とみなす
 // 地形メッシュは地面を測るレイキャストに使うので隠さない

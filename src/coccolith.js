@@ -54,8 +54,8 @@ import { createEB_v87 } from '../my-3d-parts/parts/EB_v87.jsx'
 //  coccolith — 惑星メッシュ
 // ============================================================
 
-const LAND_COLOR      = 0x3d6b30
-const LAND_COLOR_N    = 0x337367 // y軸+側（北半球）陸地色
+export const LAND_COLOR      = 0x3d6b30
+export const LAND_COLOR_N    = 0x337367 // y軸+側（北半球）陸地色
 const ISLAND_GF_COLOR = 0x90876D // 島[GF] (lat 0-36°N, lon 72-108°E)
 const SEA_COLOR       = 0x1a4a52 // 海底色
 const MOUNTAIN_COLOR  = 0x9D9899 // 山頂（hillLift最大値）
@@ -1466,7 +1466,7 @@ export function createCoccolith({ renderer = null } = {}) {
   ebWrapper.setRotationFromMatrix(new THREE.Matrix4().makeBasis(ebRight, ebN, ebFwd))
   group.add(ebWrapper)
 
-  return { group, terrainMeshes, oceanMesh, colliders, lamps, roofBulbs, coinSlot: coinbox.userData.slot, flowerStand, jihankis, rasenPair, benchSeats, benchMeshes }
+  return { group, terrainMeshes, surface, oceanMesh, colliders, lamps, roofBulbs, coinSlot: coinbox.userData.slot, flowerStand, jihankis, rasenPair, benchSeats, benchMeshes }
 }
 
 // 島[GF] (lat 0-36°N, lon 72-108°E) に岩を InstancedMesh で散布
@@ -1816,6 +1816,7 @@ function createSakuGrass(sakuWrapper, sakuField, kind) {
   const im = new THREE.InstancedMesh(kind.geometry(), mat, points.length)
   im.castShadow    = false   // 数が多く影の描画が重いので、草は影を落とさない
   im.receiveShadow = true
+  im.userData.groundCover = true   // 木を植えるときにじゃまものとみなさない（trees.js）
   const up = new THREE.Vector3(0, 1, 0), quat = new THREE.Quaternion(), yRot = new THREE.Quaternion()
   const scaleV = new THREE.Vector3().setScalar(kind.scale), instMat = new THREE.Matrix4()
   const r = R_C + LAND_LIFT + kind.lift
@@ -2062,6 +2063,7 @@ function createGrassField(poly, noise3D, kind, holes = [], bakeKey = null) {
   const im = new THREE.InstancedMesh(kind.geometry(), mat, count)
   im.castShadow    = false   // 数が多く影の描画が重いので、草は影を落とさない
   im.receiveShadow = true
+  im.userData.groundCover = true   // 木を植えるときにじゃまものとみなさない（trees.js）
 
   const up       = new THREE.Vector3(0, 1, 0)
   const yAxis    = new THREE.Vector3(0, 1, 0)
