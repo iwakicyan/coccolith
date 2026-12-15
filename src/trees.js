@@ -23,7 +23,7 @@ import { dirOf } from './util.js'
 //  ほかに avoid で渡した点のまわりも避ける（外接球では測れないもの：まとめて 1 つにした土手・動く gondola の通り道・光の粒のヤナギ）
 //    avoid: [{ dirs: 点（単位ベクトル）の配列, r: 点から木の梢の縁までにあける長さ (m) }]
 //
-//  描く回数を減らすため、緯度・経度 60° ごとの区画で木をまとめて、マテリアルごとに 1 メッシュにする（mergeStatic）。区画ごとなので星の裏の区画は描かない（horizonCull.js）
+//  描く回数を減らすため、緯度・経度 60° ごとの区画で木をまとめて 1 メッシュにする（色は頂点の色に焼き込む。mergeStatic）。区画ごとなので星の裏の区画は描かない（horizonCull.js）
 //  影と光はランドマークと同じ：太陽の側（区画の真ん中が x > 0）の区画だけ影を落とし、影は受けない。夜の側の区画は太陽の光を受けない（userData.noSun → main.js の ignoreSun）
 // ============================================================
 
@@ -81,23 +81,15 @@ export function plantTrees({ scene, obstacles: obstacleRoots, surface, landColor
   const planted = []   // ばらまいた木 { dir, gap, tree }
   const placedAt = []  // at で植えた木 { dir, tree }
   const chunks = new Map()
-  const matsByKind = new Map()
 
   for (const p of plantings) {
     const kind = TREE_KINDS[p.kind]
     const rng = Alea(p.seed)
     const areaDir = p.area && dirOf(p.area.lat, p.area.lon)
     const areaCos = p.area && Math.cos(p.area.r / (R_C + LAND_LIFT))
-    if (!matsByKind.has(p.kind)) matsByKind.set(p.kind, new Map())
-    const mats = matsByKind.get(p.kind)   // 色 → マテリアル（区画ごとに 1 メッシュへまとめられるよう、同じ種類・同じ色の木は、植え方の行が違っても同じマテリアルにする）
     const makeTree = (dir, ground, scale, yaw) => {
       const tree = kind.create()
-      tree.traverse(o => {
-        if (!o.isMesh) return
-        const key = o.material.color.getHex()
-        if (!mats.has(key)) mats.set(key, o.material)
-        o.material = mats.get(key)
-      })
+      tree.traverse(o => { if (o.isMesh) toVertexColor(o) })
       tree.position.copy(dir).multiplyScalar(ground - SINK * scale)
       tree.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir)
         .multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), yaw))
@@ -152,6 +144,21 @@ export function plantTrees({ scene, obstacles: obstacleRoots, surface, landColor
     mergeStatic(root)
   }
   return kept.length + placedAt.length
+}
+
+// 区画ごとに木を 1 つのメッシュにまとめるため、部品の色を頂点の色に焼き込んで、どの部品も同じマテリアル（TREE_MAT）にする
+//   平らな陰影（flatShading）の代わりに、面ごとの法線をジオメトリに入れる（インデックスを外して法線を測り直す）
+//   これで地面と同じ「頂点の色の Lambert」になり、シェーダーも増えない
+const TREE_MAT = new THREE.MeshLambertMaterial({ vertexColors: true })
+function toVertexColor(mesh) {
+  const g = mesh.geometry.index ? mesh.geometry.toNonIndexed() : mesh.geometry.clone()
+  g.computeVertexNormals()
+  const { r, g: gr, b } = mesh.material.color
+  const col = new Float32Array(g.attributes.position.count * 3)
+  for (let i = 0; i < col.length; i += 3) { col[i] = r; col[i + 1] = gr; col[i + 2] = b }
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3))
+  mesh.geometry = g
+  mesh.material = TREE_MAT
 }
 
 // 緑の地面の高さを測る。緑でなければ null（anyColor が true なら色によらず測る）
