@@ -1702,7 +1702,8 @@ function updateInterior(dt, now, joyYaw, joyPitch, gyroD) {
     gyroPitching = Math.abs(gyroD.pitch) > GYRO_STILL * dt
   }
   _iRight.crossVectors(iFwd, _iUp)   // 画面右
-  const step = (def.outdoorSpeed ? SPEED : INTERIOR_SPEED) * walkK(performance.now() / 1000) * dt   // 広い室内（outdoorSpeed）は外と同じ速さ
+  // 広い室内（outdoorSpeed）は外と同じ速さ。アンダンテは屋外でも屋内でも同じ速さ（1.5 m/s）にするので、外の速さに掛ける
+  const step = (def.outdoorSpeed || isAndante() ? SPEED : INTERIOR_SPEED) * walkK(performance.now() / 1000) * dt
   const fbIn = (keys['KeyW'] ? 1 : 0) - (keys['KeyS'] ? 1 : 0) - vJoy.ly
   const lrIn = (keys['KeyD'] ? 1 : 0) - (keys['KeyA'] ? 1 : 0) + vJoy.lx
   if (Math.abs(fbIn) > 0.01) iPos.addScaledVector(iFwd,   step * Math.max(-1, Math.min(1, fbIn)))

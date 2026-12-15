@@ -15,11 +15,11 @@ const SPEED_KEY   = 'coccolith.moveSpeed'
 const OUTVIEW_KEY = 'coccolith.outdoorFp'
 const MOVEMODE_KEY = 'coccolith.swipeOnly'
 // 移動速度の倍率の段。0.5〜1 と 1〜2 をそれぞれ 3 等分する（全部で 6 刻み・7 か所）。その左にアンダンテ（ANDANTE_K）
-//   アンダンテ: 屋外で 1.5 m/s（屋外の 1 倍は main.js の SPEED = 20 m/s）。ANDANTE_PERIOD ごとに ANDANTE_DIP の間だけ、なめらかにゆるめる（歩く足取り）
+//   アンダンテ: 屋外でも屋内でも 1.5 m/s（屋外の 1 倍は main.js の SPEED = 20 m/s。室内もアンダンテのときはこれに掛ける）。ANDANTE_PERIOD ごとに ANDANTE_DIP の間だけ、なめらかにゆるめる（歩く足取り）
 const ANDANTE_K      = 1.5 / 20
 const ANDANTE_PERIOD = 0.6    // (s)
 const ANDANTE_DIP    = 0.2    // ゆるめている時間 (s)
-const ANDANTE_LOW    = 1.0 / 1.5   // いちばんゆるめたときの速さ（ふだんの速さに対して。屋外で 1.0 m/s）
+const ANDANTE_LOW    = 1.0 / 1.5   // いちばんゆるめたときの速さ（ふだんの速さに対して。1.0 m/s）
 const SPEED_STEPS = [ANDANTE_K, 0.5, 2/3, 5/6, 1, 4/3, 5/3, 2]
 
 const ICON_GEAR = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M13.27 6.82 L15.14 7.07 L15.14 8.93 L13.27 9.18 L12.56 10.89 L13.71 12.39 L12.39 13.71 L10.89 12.56 L9.18 13.27 L8.93 15.14 L7.07 15.14 L6.82 13.27 L5.11 12.56 L3.61 13.71 L2.29 12.39 L3.44 10.89 L2.73 9.18 L0.86 8.93 L0.86 7.07 L2.73 6.82 L3.44 5.11 L2.29 3.61 L3.61 2.29 L5.11 3.44 L6.82 2.73 L7.07 0.86 L8.93 0.86 L9.18 2.73 L10.89 3.44 L12.39 2.29 L13.71 3.61 L12.56 5.11Z"/><circle cx="8" cy="8" r="2.2"/></svg>'
@@ -183,7 +183,7 @@ export function initSettings(btn, panel, { onOutdoorView, indoorFp = () => false
   syncSpeed()
   speedRow.append(speedSlider, speedVal)
 
-  // 屋外の視点（後ろから / 主観から1つ選ぶ）。屋外にいるときだけ出す
+  // 屋外の視点（後ろから / 主観から1つ選ぶ）。屋外にいるときだけ出す（見出しは屋内と同じ「視点」）
   const viewTitle = document.createElement('div')
   viewTitle.className = 'set-title'
   relabel(() => { viewTitle.textContent = t('outdoorView') })
