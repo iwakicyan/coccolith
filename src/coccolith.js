@@ -222,6 +222,7 @@ function headingTo(wrapper, lat, lon) {
 export function createCoccolith({ renderer = null } = {}) {
   const group = new THREE.Group()
   const terrainMeshes = []
+  const doteSpots = []   // 土手 { dir: 真ん中の向き, r: 真ん中から裾の角までの長さ (m) }（まとめて 1 つのメッシュにするので、木を植えるとき（trees.js）に場所を渡す）
   const colliders = []   // sabちゃんが侵入できない建物（userData.footprint を持つ Object3D）
   const jihankis = []    // 自販機（my-3d-parts/landmark/jihanki.js。コインを入れると取り出し口に缶が出る → main.js）
   const roofBulbs = []   // 屋根の豆電球 { pos: 電球の中心（group のローカル座標）, glow: 電球の発光マテリアル }。main.js が近づいたら点ける
@@ -1290,6 +1291,8 @@ export function createCoccolith({ renderer = null } = {}) {
       const lon = lon0 + THREE.MathUtils.radToDeg(east / (R_G * Math.cos(THREE.MathUtils.degToRad(lat))))
       placeOnSurface(doteGroup, dote, lat, lon, R_G)
       dote.rotateY(northAngle(dote))
+      const { halfW, halfD } = dote.userData.footprint
+      doteSpots.push({ dir: dirOf(lat, lon), r: Math.hypot(halfW, halfD) })
       const mesh = dote.children[0]   // children[0] = 土手のメッシュ
       const hex = mesh.material.color.getHex()
       if (!doteMats.has(hex)) doteMats.set(hex, mesh.material)
@@ -1466,7 +1469,7 @@ export function createCoccolith({ renderer = null } = {}) {
   ebWrapper.setRotationFromMatrix(new THREE.Matrix4().makeBasis(ebRight, ebN, ebFwd))
   group.add(ebWrapper)
 
-  return { group, terrainMeshes, surface, oceanMesh, colliders, lamps, roofBulbs, coinSlot: coinbox.userData.slot, flowerStand, jihankis, rasenPair, benchSeats, benchMeshes }
+  return { group, terrainMeshes, surface, doteSpots, oceanMesh, colliders, lamps, roofBulbs, coinSlot: coinbox.userData.slot, flowerStand, jihankis, rasenPair, benchSeats, benchMeshes }
 }
 
 // 島[GF] (lat 0-36°N, lon 72-108°E) に岩を InstancedMesh で散布

@@ -17,6 +17,8 @@ import { dirOf } from './util.js'
 //    道や海岸・山すそと色が混じるマスは避けるので、道の縁からは少し離れる
 //  建物などのあいている所かは、植える前にシーンにあるメッシュの外接球から、梢の半径 + 1m 離れているかで見る（InstancedMesh はインスタンスごと）
 //    草地・地面に貼ったドット絵（userData.groundCover）と、星を覆う大きなもの（半径 200m より大きい）、地面から 15m より上に浮いているものは見ない
+//  ほかに avoid で渡した点のまわりも避ける（外接球では測れないもの：まとめて 1 つにした土手・動く gondola の通り道・光の粒のヤナギ）
+//    avoid: [{ dirs: 点（単位ベクトル）の配列, r: 点から木の梢の縁までにあける長さ (m) }]
 //
 //  描く回数を減らすため、緯度・経度 30° ごとの区画で木をまとめて、マテリアルごとに 1 メッシュにする（mergeStatic）。区画ごとなので星の裏の区画は描かない（horizonCull.js）
 //  影と光はランドマークと同じ：太陽の側（区画の真ん中が x > 0）の区画だけ影を落とし、影は受けない。夜の側の区画は太陽の光を受けない（userData.noSun → main.js の ignoreSun）
@@ -35,10 +37,10 @@ const CLEAR = 1               // 梢の縁から建物・緑でないところ�
 const SINK = 0.15             // 根もとを地面に沈める量（1 倍のとき。倍率を掛ける）(m)
 const TRIES_PER_TREE = 80     // 1 本あたり場所を引き直す回数の上限
 
-// plantTrees({ scene, surface, landColors })
+// plantTrees({ scene, surface, landColors, avoid })
 //   surface: coccolith.js の地表メッシュ（64 分割の SphereGeometry を押し出したもの）/ landColors: 緑の頂点の色（THREE.Color の配列）
 //   シーンに木を足して、植えた本数を返す。シーンにほかのものを置き終わってから呼ぶ
-export function plantTrees({ scene, surface, landColors, plantings = TREE_PLANTINGS }) {
+export function plantTrees({ scene, surface, landColors, avoid = [], plantings = TREE_PLANTINGS }) {
   const green = greenGround(surface, landColors)
   const obstacles = collectObstacles(scene)
   const planted = []   // { dir, gap }
@@ -61,6 +63,7 @@ export function plantTrees({ scene, surface, landColors, plantings = TREE_PLANTI
       if (ground === null || !aroundIs(dir, reach, d => green.heightAt(d) !== null)) continue
       const base = dir.clone().multiplyScalar(ground - SINK * scale)
       if (obstacles.some(o => base.distanceTo(o.center) < o.radius + reach)) continue
+      if (avoid.some(({ dirs, r }) => { const cosMax = Math.cos((r + reach) / R_C); return dirs.some(d => d.dot(dir) > cosMax) })) continue
 
       const tree = kind.create()
       tree.traverse(o => {

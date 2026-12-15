@@ -35,20 +35,50 @@ function thetaAt(ms) {
 }
 
 // getGround(dir): 惑星中心から地面までの距離。waterLevel: 海面の高さ（惑星中心から）
-export function createGondolaRide({ scene, radius, getGround, waterLevel, bakeKey = 'gondola' }) {
+// 楕円の θ → 球面上の向き（out に入れる）を返す。radius: 楕円を描く球の半径 (m)
+function ellipseDirAt(radius) {
   const a = dirOf(GONDOLA_A.lat, GONDOLA_A.lon), b = dirOf(GONDOLA_B.lat, GONDOLA_B.lon)
   const half = a.angleTo(b) / 2
   const mid = a.clone().add(b).normalize()                                    // 楕円の中心
   const side = new THREE.Vector3().crossVectors(a, b).normalize()             // 短いほうの軸（A→B の大円に垂直）
   const along = new THREE.Vector3().crossVectors(side, mid).normalize()       // 長いほうの軸（中心から B へ）
   const sideAng = GONDOLA_HALF_W / radius
-
-  // θ → 球面上の向き（out に入れる）
-  const dirAt = (theta, out) => {
+  return (theta, out) => {
     const al = -Math.cos(theta) * half                                         // A で -half、B で +half
     out.copy(mid).multiplyScalar(Math.cos(al)).addScaledVector(along, Math.sin(al))
     return out.addScaledVector(side, Math.sin(theta) * sideAng).normalize()
   }
+}
+
+// gondola の体の中心から、いちばん遠い縁までの水平の長さ (m)（向きを変えてもこの円からははみ出さない）
+export const GONDOLA_REACH = GONDOLA_SCALE * Math.max(
+  Math.hypot(GONDOLA_BOUNDS.max[0], GONDOLA_BOUNDS.max[2]), Math.hypot(GONDOLA_BOUNDS.max[0], GONDOLA_BOUNDS.min[2]))
+
+// 楕円を回る gondola の通り道を、step (m) ほどおきの点（単位ベクトル）にして返す（木を避けるのに使う。trees.js）
+export function gondolaTrackDirs(radius, step = 2) {
+  const dirAt = ellipseDirAt(radius)
+  const n = Math.ceil(2 * Math.PI * GONDOLA_HALF_W * 4 / step)   // 楕円 1 周（長いほうは A〜B の約 64m）より多めに分ける
+  return Array.from({ length: n }, (_, i) => dirAt(2 * Math.PI * i / n, new THREE.Vector3()))
+}
+
+// path の地点を大円で結んだ道を、step (m) おきの点（単位ベクトル）にして返す（createGondolaTourRide の道と同じ。木を避けるのにも使う）
+export function tourTrackDirs(path, radius, step = TOUR_STEP) {
+  const ways = path.map(p => dirOf(p.lat, p.lon))
+  const pts = []
+  for (let i = 0; i < ways.length - 1; i++) {
+    const a = ways[i], b = ways[i + 1], ang = a.angleTo(b)
+    const n = Math.max(1, Math.round(ang * radius / step))
+    for (let k = 0; k < n; k++) {
+      const t = k / n
+      pts.push(new THREE.Vector3().addScaledVector(a, Math.sin((1 - t) * ang)).addScaledVector(b, Math.sin(t * ang)).divideScalar(Math.sin(ang)))   // 大円の上
+    }
+  }
+  pts.push(ways[ways.length - 1].clone())
+  return pts
+}
+
+export function createGondolaRide({ scene, radius, getGround, waterLevel, bakeKey = 'gondola' }) {
+  const dirAt = ellipseDirAt(radius)   // θ → 球面上の向き（out に入れる）
 
   const root = createGondola()
   root.scale.setScalar(GONDOLA_SCALE)
@@ -123,17 +153,7 @@ const TOUR_TURN_MS = 80 * 1000          // 道の端で 180° 振り返るのに
 
 export function createGondolaTourRide({ scene, radius, getGround, waterLevel, speed, path, bakeKey }) {
   // 道を TOUR_STEP (m) おきの点に分ける（pts[i] は単位ベクトル）
-  const ways = path.map(p => dirOf(p.lat, p.lon))
-  const pts = []
-  for (let i = 0; i < ways.length - 1; i++) {
-    const a = ways[i], b = ways[i + 1], ang = a.angleTo(b)
-    const n = Math.max(1, Math.round(ang * radius / TOUR_STEP))
-    for (let k = 0; k < n; k++) {
-      const t = k / n
-      pts.push(new THREE.Vector3().addScaledVector(a, Math.sin((1 - t) * ang)).addScaledVector(b, Math.sin(t * ang)).divideScalar(Math.sin(ang)))   // 大円の上
-    }
-  }
-  pts.push(ways[ways.length - 1].clone())
+  const pts = tourTrackDirs(path, radius)
   const N = pts.length
   const idx = i => Math.max(0, Math.min(N - 1, i))
   const seg = new Float32Array(N), cum = new Float32Array(N)

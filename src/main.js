@@ -19,7 +19,7 @@ import { createVeth } from './veth.js'
 import { createCloud1, createFlatCloud } from './cloud1.js'
 import { mergeStatic } from '../my-3d-parts/parts/mergeStatic.js'
 import { R_C, LAND_LIFT, ORBIT, SPARKLE_AT } from './constants.js'
-import { createGondolaRide, createGondolaTourRide } from './gondola.js'
+import { createGondolaRide, createGondolaTourRide, gondolaTrackDirs, tourTrackDirs, GONDOLA_REACH } from './gondola.js'
 import { createGondeerRide, gondeerLatPath } from './gondeer.js'
 import { createKummo } from '../my-3d-parts/parts/kummo.jsx'
 import { createGummo } from '../my-3d-parts/parts/gummo.jsx'
@@ -124,7 +124,7 @@ scene.add(ambient)
 
 
 // --- 天体 ---------------------------------------------------
-const { group: coccolith, terrainMeshes, surface: terrainSurface, oceanMesh, colliders, lamps, roofBulbs, coinSlot, flowerStand, jihankis, rasenPair, benchSeats, benchMeshes } = createCoccolith({ renderer })
+const { group: coccolith, terrainMeshes, surface: terrainSurface, doteSpots, oceanMesh, colliders, lamps, roofBulbs, coinSlot, flowerStand, jihankis, rasenPair, benchSeats, benchMeshes } = createCoccolith({ renderer })
 terrainMeshes.forEach(m => m.receiveShadow = true)
 // 地形に当たり判定の索引（BVH。three-mesh-bvh）をつけ、地面を測るレイキャストで三角形を総当たりしないようにする
 // （1 回 0.4ms → 0.008ms。索引を作るのは起動時に 6ms ほど）
@@ -2088,6 +2088,7 @@ const YANAGI_ROWS = [
 ]
 const YANAGI_GAP = 20, YANAGI_SHORE = 0.5
 const yanagis = []
+const yanagiDirs = []   // ヤナギを植えた所（木を植えるときに避ける。trees.js）
 for (const row of YANAGI_ROWS) {
   let next = 0, start = 0   // 次に植える所・この区間の始まり（列の始点から線に沿って m）
   for (let i = 0; i + 1 < row.length; i++) {
@@ -2098,7 +2099,10 @@ for (const row of YANAGI_ROWS) {
       const s = (next - start) / len
       const dir = A.clone().multiplyScalar(Math.sin((1 - s) * arc)).addScaledVector(B, Math.sin(s * arc)).normalize()
       const ground = groundAt(dir)
-      if (ground >= R_OCEAN + YANAGI_SHORE) yanagis.push(createYanagi({ scene, dir, ground, windAxis: cloudOrbitAxis }))   // 雲の流れていく向きになびく
+      if (ground >= R_OCEAN + YANAGI_SHORE) {
+        yanagis.push(createYanagi({ scene, dir, ground, windAxis: cloudOrbitAxis }))   // 雲の流れていく向きになびく
+        yanagiDirs.push(dir)
+      }
     }
     start += len
   }
@@ -2312,7 +2316,17 @@ const skyZones = [
 ]
 
 // 木（trees.js の TREE_PLANTINGS）: 緑の地面の、道でも建物の足もとでもないところにまとめて植える。ほかのものを置き終わってから植える
-plantTrees({ scene, surface: terrainSurface, landColors: [new THREE.Color(LAND_COLOR), new THREE.Color(LAND_COLOR_N)] })
+//   TREE_AVOID_GAP (m) あけて避けるもの（外接球では測れないので場所を渡す）
+//     土手（裾の角まで）・gondola の通り道（楕円と、GONDOLA_TOURS の道。体のいちばん遠い縁まで）・ヤナギ（垂れた枝の先まで YANAGI_REACH）
+const TREE_AVOID_GAP = 5, YANAGI_REACH = 6
+plantTrees({
+  scene, surface: terrainSurface, landColors: [new THREE.Color(LAND_COLOR), new THREE.Color(LAND_COLOR_N)],
+  avoid: [
+    ...doteSpots.map(({ dir, r }) => ({ dirs: [dir], r: r + TREE_AVOID_GAP })),
+    { dirs: [gondolaTrackDirs(R_C + LAND_LIFT), ...GONDOLA_TOURS.map(p => tourTrackDirs(p, R_C + LAND_LIFT, 2))].flat(), r: GONDOLA_REACH + TREE_AVOID_GAP },
+    { dirs: yanagiDirs, r: YANAGI_REACH + TREE_AVOID_GAP },
+  ],
+})
 
 // 地平線の向こう（星の裏）に隠れたものを描かない（horizonCull.js）。星はいちばん低い海底（356m）より少し小さい球とみなす
 // 地形メッシュは地面を測るレイキャストに使うので隠さない
