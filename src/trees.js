@@ -11,6 +11,7 @@ import { dirOf } from './util.js'
 //    kind: 木の種類（TREE_KINDS のキー）/ count: 本数 / seed: 乱数の種（同じ種なら毎回同じ所に生える）
 //    scale: [最小, 最大] 大きさの倍率（木１は 1 倍で高さ 3.2m ほど）/ gap: 木どうしをこれ (m) 以上離す
 //    area: { lat, lon, r } を付けると、その真ん中から r (m) の円の中だけに植える（省略時は星じゅう）
+//  植えたあと、まわり LONELY_R (m) にほかの木が 1 本もない木は抜く（count より少なくなる）
 //
 //  緑の地面かどうかは地形メッシュの頂点の色で見る（coccolith.js の地表は緯度・経度に 64 分割した球で、頂点ごとに陸・道・山・島・海の色を塗っている）
 //    木の根もとと、梢の縁より 1m 外の 6 か所が、どれも「4 隅の頂点がみな緑（LAND_COLOR / LAND_COLOR_N）のマス」に入っていれば緑の地面とする
@@ -36,6 +37,7 @@ const CHUNK_DEG = 30          // まとめる区画の大きさ（緯度・経�
 const CLEAR = 1               // 梢の縁から建物・緑でないところまであける (m)
 const SINK = 0.15             // 根もとを地面に沈める量（1 倍のとき。倍率を掛ける）(m)
 const TRIES_PER_TREE = 80     // 1 本あたり場所を引き直す回数の上限
+const LONELY_R = 30           // 植えたあと、まわり LONELY_R (m) にほかの木が 1 本もない木は抜く（ポツンと 1 本だけ立たないように）
 
 // plantTrees({ scene, surface, landColors, avoid })
 //   surface: coccolith.js の地表メッシュ（64 分割の SphereGeometry を押し出したもの）/ landColors: 緑の頂点の色（THREE.Color の配列）
@@ -43,7 +45,7 @@ const TRIES_PER_TREE = 80     // 1 本あたり場所を引き直す回数の上
 export function plantTrees({ scene, surface, landColors, avoid = [], plantings = TREE_PLANTINGS }) {
   const green = greenGround(surface, landColors)
   const obstacles = collectObstacles(scene)
-  const planted = []   // { dir, gap }
+  const planted = []   // { dir, gap, tree }
   const chunks = new Map()
 
   for (const p of plantings) {
@@ -76,11 +78,15 @@ export function plantTrees({ scene, surface, landColors, avoid = [], plantings =
       tree.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir)
         .multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), yaw))
       tree.scale.setScalar(scale)
-      chunkOf(chunks, dir).push(tree)
-      planted.push({ dir, gap: p.gap })
+      planted.push({ dir, gap: p.gap, tree })
       n++
     }
   }
+
+  // まわりに木のない木を抜く。抜いた木はほかのどの木からも LONELY_R より遠いので、抜いてもほかの木のまわりの本数は変わらない（1 回で済む）
+  const cosLonely = Math.cos(LONELY_R / R_C)
+  const kept = planted.filter(a => planted.some(b => b !== a && a.dir.dot(b.dir) >= cosLonely))
+  for (const { dir, tree } of kept) chunkOf(chunks, dir).push(tree)
 
   for (const trees of chunks.values()) {
     // 区画の根もとを木の真ん中の地面に立て、木をその下へ移す（ワールドでの位置はそのまま）
@@ -98,7 +104,7 @@ export function plantTrees({ scene, surface, landColors, avoid = [], plantings =
     if (!cast) root.userData.noSun = true
     mergeStatic(root)
   }
-  return planted.length
+  return kept.length
 }
 
 // 緑の地面の高さを測る。緑でなければ null
