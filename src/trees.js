@@ -36,6 +36,8 @@ export const TREE_PLANTINGS = [
   { kind: 'tree1', seed: 'tree1-at', scale: [1.6, 2.4], at: [
     { lat: 29, lon: 161 }, { lat: 85, lon: -26.8 }, { lat: 85.2, lon: -8.2 }, { lat: 78, lon: 7.8 },
     { lat: 58, lon: -53.5 }, { lat: 8.2, lon: -127.2 },
+    { lat: 82.3, lon: -84 }, { lat: 83.5, lon: -81.3 }, { lat: 82, lon: -108 }, { lat: 82, lon: -147 },
+    { lat: 67, lon: -170 }, { lat: 67.5, lon: -167 },
   ] },
 ]
 
