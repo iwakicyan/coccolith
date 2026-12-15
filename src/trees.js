@@ -24,7 +24,7 @@ import { dirOf } from './util.js'
 //    avoid: [{ dirs: 点（単位ベクトル）の配列, r: 点から木の梢の縁までにあける長さ (m) }]
 //
 //  描く回数を減らすため、緯度・経度 60° ごとの区画で木をまとめて 1 メッシュにする（色は頂点の色に焼き込む。mergeStatic）。区画ごとなので星の裏の区画は描かない（horizonCull.js）
-//  影と光はランドマークと同じ：太陽の側（区画の真ん中が x > 0）の区画だけ影を落とし、影は受けない。夜の側の区画は太陽の光を受けない（userData.noSun → main.js の ignoreSun）
+//  影と光はランドマークと同じ：太陽の側（x > 0）の区画だけ影を落とし、影は受けない。区画は昼の側と夜の側で分ける。夜の側の区画は太陽の光を受けない（userData.noSun → main.js の ignoreSun）
 // ============================================================
 
 export const TREE_KINDS = {
@@ -261,7 +261,8 @@ function randomDirInCap(rng, c, cosR) {
 function chunkOf(chunks, dir) {
   const lat = Math.asin(THREE.MathUtils.clamp(dir.y, -1, 1)) * 180 / Math.PI
   const lon = Math.atan2(dir.z, dir.x) * 180 / Math.PI
-  const key = `${Math.floor(lat / CHUNK_DEG)},${Math.floor(lon / CHUNK_DEG)}`
+  // 昼と夜の境目（x = 0）をまたぐ区画は、昼の側と夜の側で分ける（区画の真ん中だけで決めると、昼の側の木まで太陽の光を受けなくなって暗くなる）
+  const key = `${Math.floor(lat / CHUNK_DEG)},${Math.floor(lon / CHUNK_DEG)},${dir.x > 0}`
   if (!chunks.has(key)) chunks.set(key, [])
   return chunks.get(key)
 }
