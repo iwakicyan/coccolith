@@ -33,7 +33,10 @@ export const TREE_KINDS = {
 
 export const TREE_PLANTINGS = [
   { kind: 'tree1', count: 150, seed: 'tree1', scale: [1.6, 2.4], gap: 10 },
-  { kind: 'tree1', at: [{ lat: 29, lon: 161 }], seed: 'tree1-at', scale: [1.6, 2.4] },
+  { kind: 'tree1', seed: 'tree1-at', scale: [1.6, 2.4], at: [
+    { lat: 29, lon: 161 }, { lat: 85, lon: -26.8 }, { lat: 85.2, lon: -8.2 }, { lat: 78, lon: 7.8 },
+    { lat: 58, lon: -53.5 }, { lat: 8.2, lon: -127.2 },
+  ] },
 ]
 
 const CHUNK_DEG = 30          // まとめる区画の大きさ（緯度・経度 °）
