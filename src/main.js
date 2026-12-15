@@ -138,6 +138,7 @@ oceanMesh.geometry.boundsTree = new MeshBVH(oceanMesh.geometry)
 oceanMesh.raycast = acceleratedRaycast
 const oceanWaves = addOceanWaves(oceanMesh.material)   // 海面にゆっくり流れるさざなみの帯（oceanWaves.js）
 scene.add(coccolith)
+const treeObstacles = [coccolith]   // 木を植えるときに避ける、動かないもの（trees.js。動くものや開くたびに場所の変わるものは入れない）
 const baseTerrainMeshes = terrainMeshes.slice()   // 乗りもの（あとで terrainMeshes に足す）を含まない地形だけ（ゆっくり進む岩が乗りものに乗らないように）
 
 const VETH_ORBIT_PERIOD = 2 * 3600            // 2時間（秒）
@@ -751,6 +752,7 @@ const rideCarrier = {
     ita.traverse(o => { if (o.isMesh) { o.castShadow = !o.userData.outline && ita.position.x > 0; o.receiveShadow = false } })
     scene.add(ita)
     colliders.push(ita)
+    treeObstacles.push(ita)
     const board = i + 1, mesh = ita.getObjectByName('板')
     addBoardNotes(ita, board, { minY: (ITA_SINK + ITA_PAPER_ABOVE) * ITA_WIDTH / ITA_W })   // 紙は地面から ITA_PAPER_ABOVE (m) より上に貼る
     // 接地ライン：地面の高さ（板の下の辺から ITA_SINK）で板を切った四角。その高さの板の左右の端はスケッチの画素で x = 150〜1105（ita.js の OUTLINE_PTS）
@@ -2136,6 +2138,7 @@ const tsueTops = []
     tsue.position.copy(dir).multiplyScalar(groundAt(dir) - TSUE_SINK)
     tsue.traverse(o => { if (o.isMesh) { o.castShadow = tsue.position.x > 0; o.receiveShadow = false } })
     scene.add(tsue)
+    treeObstacles.push(tsue)
     tsueTops[tsueTops.length - 1].push(tsue.position.clone().addScaledVector(dir, TSUE_H))
   }
   let n = 0
@@ -2320,7 +2323,7 @@ const skyZones = [
 //     土手（裾の角まで）・gondola の通り道（楕円と、GONDOLA_TOURS の道。体のいちばん遠い縁まで）・ヤナギ（垂れた枝の先まで YANAGI_REACH）
 const TREE_AVOID_GAP = 5, YANAGI_REACH = 6
 plantTrees({
-  scene, surface: terrainSurface, landColors: [new THREE.Color(LAND_COLOR), new THREE.Color(LAND_COLOR_N)],
+  scene, obstacles: treeObstacles, surface: terrainSurface, landColors: [new THREE.Color(LAND_COLOR), new THREE.Color(LAND_COLOR_N)],
   avoid: [
     ...doteSpots.map(({ dir, r }) => ({ dirs: [dir], r: r + TREE_AVOID_GAP })),
     { dirs: [gondolaTrackDirs(R_C + LAND_LIFT), ...GONDOLA_TOURS.map(p => tourTrackDirs(p, R_C + LAND_LIFT, 2))].flat(), r: GONDOLA_REACH + TREE_AVOID_GAP },

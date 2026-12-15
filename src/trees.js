@@ -11,12 +11,14 @@ import { dirOf } from './util.js'
 //    kind: 木の種類（TREE_KINDS のキー）/ count: 本数 / seed: 乱数の種（同じ種なら毎回同じ所に生える）
 //    scale: [最小, 最大] 大きさの倍率（木１は 1 倍で高さ 3.2m ほど）/ gap: 木どうしをこれ (m) 以上離す
 //    area: { lat, lon, r } を付けると、その真ん中から r (m) の円の中だけに植える（省略時は星じゅう）
+//  count の代わりに at: [{ lat, lon }, ...] を書くと、その場所に 1 本ずつ植える（緑の地面か・じゃまものがないかは見ない。大きさと向きは seed で決まる）
+//    ばらまく木は at の木を避けず、at の木はまわりの木の数え方にも入れない（at を足しても、ばらまく木の場所は変わらない）
 //  植えたあと、まわり LONELY_R (m) にほかの木が 1 本もない木は抜く（count より少なくなる）
 //
 //  緑の地面かどうかは地形メッシュの頂点の色で見る（coccolith.js の地表は緯度・経度に 64 分割した球で、頂点ごとに陸・道・山・島・海の色を塗っている）
 //    木の根もとと、梢の縁より 1m 外の 6 か所が、どれも「4 隅の頂点がみな緑（LAND_COLOR / LAND_COLOR_N）のマス」に入っていれば緑の地面とする
 //    道や海岸・山すそと色が混じるマスは避けるので、道の縁からは少し離れる
-//  建物などのあいている所かは、植える前にシーンにあるメッシュの外接球から、梢の半径 + 1m 離れているかで見る（InstancedMesh はインスタンスごと）
+//  建物などのあいている所かは、植える前に obstacles の中のメッシュの外接球から、梢の半径 + 1m 離れているかで見る（InstancedMesh はインスタンスごと）
 //    草地・地面に貼ったドット絵（userData.groundCover）と、星を覆う大きなもの（半径 200m より大きい）、地面から 15m より上に浮いているものは見ない
 //  ほかに avoid で渡した点のまわりも避ける（外接球では測れないもの：まとめて 1 つにした土手・動く gondola の通り道・光の粒のヤナギ）
 //    avoid: [{ dirs: 点（単位ベクトル）の配列, r: 点から木の梢の縁までにあける長さ (m) }]
@@ -31,6 +33,7 @@ export const TREE_KINDS = {
 
 export const TREE_PLANTINGS = [
   { kind: 'tree1', count: 150, seed: 'tree1', scale: [1.6, 2.4], gap: 10 },
+  { kind: 'tree1', at: [{ lat: 29, lon: 161 }], seed: 'tree1-at', scale: [1.6, 2.4] },
 ]
 
 const CHUNK_DEG = 30          // まとめる区画の大きさ（緯度・経度 °）
@@ -39,13 +42,15 @@ const SINK = 0.15             // 根もとを地面に沈める量（1 倍のと
 const TRIES_PER_TREE = 80     // 1 本あたり場所を引き直す回数の上限
 const LONELY_R = 30           // 植えたあと、まわり LONELY_R (m) にほかの木が 1 本もない木は抜く（ポツンと 1 本だけ立たないように）
 
-// plantTrees({ scene, surface, landColors, avoid })
+// plantTrees({ scene, obstacles, surface, landColors, avoid })
+//   obstacles: 避けるものの Object3D の配列（動くもの・開くたびに場所が変わるものは入れない。入れると開くたびに生える所が変わる）
 //   surface: coccolith.js の地表メッシュ（64 分割の SphereGeometry を押し出したもの）/ landColors: 緑の頂点の色（THREE.Color の配列）
 //   シーンに木を足して、植えた本数を返す。シーンにほかのものを置き終わってから呼ぶ
-export function plantTrees({ scene, surface, landColors, avoid = [], plantings = TREE_PLANTINGS }) {
+export function plantTrees({ scene, obstacles: obstacleRoots, surface, landColors, avoid = [], plantings = TREE_PLANTINGS }) {
   const green = greenGround(surface, landColors)
-  const obstacles = collectObstacles(scene)
-  const planted = []   // { dir, gap, tree }
+  const obstacles = collectObstacles(obstacleRoots)
+  const planted = []   // ばらまいた木 { dir, gap, tree }
+  const placedAt = []  // at で植えた木 { dir, tree }
   const chunks = new Map()
 
   for (const p of plantings) {
@@ -54,6 +59,28 @@ export function plantTrees({ scene, surface, landColors, avoid = [], plantings =
     const areaDir = p.area && dirOf(p.area.lat, p.area.lon)
     const areaCos = p.area && Math.cos(p.area.r / (R_C + LAND_LIFT))
     const mats = new Map()   // 色 → マテリアル（区画ごとに 1 メッシュへまとめられるよう、同じ色は同じマテリアルにする）
+    const makeTree = (dir, ground, scale, yaw) => {
+      const tree = kind.create()
+      tree.traverse(o => {
+        if (!o.isMesh) return
+        const key = o.material.color.getHex()
+        if (!mats.has(key)) mats.set(key, o.material)
+        o.material = mats.get(key)
+      })
+      tree.position.copy(dir).multiplyScalar(ground - SINK * scale)
+      tree.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir)
+        .multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), yaw))
+      tree.scale.setScalar(scale)
+      return tree
+    }
+    if (p.at) {
+      for (const { lat, lon } of p.at) {
+        const dir = dirOf(lat, lon)
+        const scale = p.scale[0] + rng() * (p.scale[1] - p.scale[0])
+        placedAt.push({ dir, tree: makeTree(dir, green.heightAt(dir, true) ?? R_C + LAND_LIFT, scale, rng() * Math.PI * 2) })
+      }
+      continue
+    }
     let n = 0
     for (let t = 0; n < p.count && t < p.count * TRIES_PER_TREE; t++) {
       const dir = p.area ? randomDirInCap(rng, areaDir, areaCos) : randomDir(rng)
@@ -63,22 +90,11 @@ export function plantTrees({ scene, surface, landColors, avoid = [], plantings =
       if (planted.some(o => o.dir.angleTo(dir) * R_C < Math.max(o.gap, p.gap))) continue
       const ground = green.heightAt(dir)
       if (ground === null || !aroundIs(dir, reach, d => green.heightAt(d) !== null)) continue
-      const base = dir.clone().multiplyScalar(ground - SINK * scale)
+      const base = dir.clone().multiplyScalar(ground - SINK * scale)   // 根もと
       if (obstacles.some(o => base.distanceTo(o.center) < o.radius + reach)) continue
       if (avoid.some(({ dirs, r }) => { const cosMax = Math.cos((r + reach) / R_C); return dirs.some(d => d.dot(dir) > cosMax) })) continue
 
-      const tree = kind.create()
-      tree.traverse(o => {
-        if (!o.isMesh) return
-        const key = o.material.color.getHex()
-        if (!mats.has(key)) mats.set(key, o.material)
-        o.material = mats.get(key)
-      })
-      tree.position.copy(base)
-      tree.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir)
-        .multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), yaw))
-      tree.scale.setScalar(scale)
-      planted.push({ dir, gap: p.gap, tree })
+      planted.push({ dir, gap: p.gap, tree: makeTree(dir, ground, scale, yaw) })
       n++
     }
   }
@@ -86,7 +102,7 @@ export function plantTrees({ scene, surface, landColors, avoid = [], plantings =
   // まわりに木のない木を抜く。抜いた木はほかのどの木からも LONELY_R より遠いので、抜いてもほかの木のまわりの本数は変わらない（1 回で済む）
   const cosLonely = Math.cos(LONELY_R / R_C)
   const kept = planted.filter(a => planted.some(b => b !== a && a.dir.dot(b.dir) >= cosLonely))
-  for (const { dir, tree } of kept) chunkOf(chunks, dir).push(tree)
+  for (const { dir, tree } of [...kept, ...placedAt]) chunkOf(chunks, dir).push(tree)
 
   for (const trees of chunks.values()) {
     // 区画の根もとを木の真ん中の地面に立て、木をその下へ移す（ワールドでの位置はそのまま）
@@ -104,10 +120,10 @@ export function plantTrees({ scene, surface, landColors, avoid = [], plantings =
     if (!cast) root.userData.noSun = true
     mergeStatic(root)
   }
-  return kept.length
+  return kept.length + placedAt.length
 }
 
-// 緑の地面の高さを測る。緑でなければ null
+// 緑の地面の高さを測る。緑でなければ null（anyColor が true なら色によらず測る）
 //   地表は SphereGeometry(R_C, 64, 64) の頂点を外へ押し出しただけなので、向きからマスがすぐ分かる（レイキャストで全部の三角形を見なくてよい）
 function greenGround(surface, landColors) {
   const geo = surface.geometry
@@ -126,7 +142,7 @@ function greenGround(surface, landColors) {
   const a = new THREE.Vector3(), b = new THREE.Vector3(), cc = new THREE.Vector3(), d = new THREE.Vector3()
   const local = new THREE.Vector3()
 
-  function heightAt(dir) {
+  function heightAt(dir, anyColor = false) {
     local.copy(dir).transformDirection(toLocal)
     // SphereGeometry の頂点 (ix, iy): x = -cos(2πu)·sin(πv), y = cos(πv), z = sin(2πu)·sin(πv)（u = ix/W, v = iy/H）
     let u = Math.atan2(local.z, -local.x) / (Math.PI * 2)
@@ -134,7 +150,7 @@ function greenGround(surface, landColors) {
     const v = Math.acos(THREE.MathUtils.clamp(local.y, -1, 1)) / Math.PI
     const ix = Math.min(W - 1, Math.floor(u * W)), iy = Math.min(H - 1, Math.floor(v * H))
     const ia = iy * (W + 1) + ix, ib = (iy + 1) * (W + 1) + ix, ic = ib + 1, id = ia + 1
-    if (!(isGreen[ia] && isGreen[ib] && isGreen[ic] && isGreen[id])) return null
+    if (!anyColor && !(isGreen[ia] && isGreen[ib] && isGreen[ic] && isGreen[id])) return null
     a.fromBufferAttribute(pos, ia); b.fromBufferAttribute(pos, ib)
     cc.fromBufferAttribute(pos, ic); d.fromBufferAttribute(pos, id)
     ray.origin.copy(local).multiplyScalar(R_C * 2)
@@ -146,9 +162,8 @@ function greenGround(surface, landColors) {
   return { heightAt }
 }
 
-// シーンにあるメッシュの外接球（ワールド座標）を集める
-function collectObstacles(scene) {
-  scene.updateMatrixWorld(true)
+// roots の中のメッシュの外接球（ワールド座標）を集める
+function collectObstacles(roots) {
   const out = []
   const s = new THREE.Sphere(), m = new THREE.Matrix4()
   const add = () => {
@@ -156,7 +171,8 @@ function collectObstacles(scene) {
     if (s.center.length() - s.radius > R_C + LAND_LIFT + 15) return   // 高く浮いているもの（雲など）
     out.push({ center: s.center.clone(), radius: s.radius })
   }
-  scene.traverse(o => {
+  for (const root of roots) root.updateMatrixWorld(true)
+  for (const root of roots) root.traverse(o => {
     if (!o.isMesh || o.userData.groundCover) return
     const g = o.geometry
     if (!g.boundingSphere) g.computeBoundingSphere()
