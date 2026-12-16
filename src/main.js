@@ -50,7 +50,7 @@ import { createYanagi } from './yanagi.js'
 import { plantTrees } from './trees.js'
 import { createKaniWalkers } from './kani.js'
 import { createKabutomushiWalkers } from './kabutomushi.js'
-import { createKamihikoukiFlyers } from './kamihikouki.js'
+import { createKamihikoukiFlyers, KAMIHIKOUKI_BANDS } from './kamihikouki.js'
 import { createTsue } from '../my-3d-parts/parts/tsue.js'
 import { createEda } from '../my-3d-parts/parts/eda.js'
 import { createBigSphere } from './bigSphere.js'
@@ -2095,11 +2095,12 @@ const kabutomushis = createKabutomushiWalkers({
     .map(({ lat, lon }) => ({ dir: dirOf(lat, lon), r: KABUTOMUSHI_FOREST_R, count: 10 })),
 })
 
-// 紙ヒコーキ（my-3d-parts/parts/kamihikouki.js の 3D モデル。kamihikouki.js）: 全長 3m、青・オレンジ・緑を 40 機ずつ星じゅうの空に飛ばす（2〜3 m/s）
-//   機ごとに決めた標高（65〜195m）を真ん中に、10m の幅でゆったり上がり下がりしながら、ゆるく曲がって飛ぶ（地面は測らない。いちばん高い山より上だけを飛ぶ）
+// 紙ヒコーキ（my-3d-parts/parts/kamihikouki.js の 3D モデル。kamihikouki.js）: 全長 3m、青・オレンジ・緑を高い帯に 40 機ずつ・低い帯に 20 機ずつ星じゅうの空に飛ばす（2〜3 m/s）
+//   機ごとに決めた標高を真ん中に、ゆったり上がり下がりしながら、ゆるく曲がって飛ぶ（地面は測らない）
+//     高い帯：標高 65〜195m・幅 10m（いちばん高い山より上だけを飛ぶ）/ 低い帯：標高 6〜9m・幅 2m（地面の近く。山や建物には埋まる）
 const kamihikoukis = createKamihikoukiFlyers({
-  scene, perColor: 40, length: 3,
-  seaLevel: R_OCEAN,
+  scene, length: 3, seaLevel: R_OCEAN,
+  bands: [{ ...KAMIHIKOUKI_BANDS.high, perColor: 40 }, { ...KAMIHIKOUKI_BANDS.low, perColor: 20 }],
 })
 
 // 光の粒のヤナギ（yanagi.js）: クラゲの触手と同じ作りの、光の粒のヤナギ。sabちゃんが通るとすだれがよける
