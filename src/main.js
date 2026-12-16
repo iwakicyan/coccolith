@@ -50,6 +50,7 @@ import { createYanagi } from './yanagi.js'
 import { plantTrees } from './trees.js'
 import { createKaniWalkers } from './kani.js'
 import { createKabutomushiWalkers } from './kabutomushi.js'
+import { createKamihikoukiFlyers } from './kamihikouki.js'
 import { createTsue } from '../my-3d-parts/parts/tsue.js'
 import { createEda } from '../my-3d-parts/parts/eda.js'
 import { createBigSphere } from './bigSphere.js'
@@ -2094,6 +2095,14 @@ const kabutomushis = createKabutomushiWalkers({
     .map(({ lat, lon }) => ({ dir: dirOf(lat, lon), r: KABUTOMUSHI_FOREST_R, count: 10 })),
 })
 
+// 紙ヒコーキ（my-3d-parts/parts/kamihikouki.js の 3D モデル。kamihikouki.js）: 全長 3m、青・オレンジ・緑を 20 機ずつ星じゅうの空に飛ばす
+//   標高 4〜200m をゆったり上がり下がりしながら、ゆるく曲がって飛ぶ（陸の上は地面から 4m より下には下りない）
+const kamihikoukis = createKamihikoukiFlyers({
+  scene, perColor: 20, length: 3, radius: R_C,
+  seaLevel: R_OCEAN,
+  getGround: groundAt,
+})
+
 // 光の粒のヤナギ（yanagi.js）: クラゲの触手と同じ作りの、光の粒のヤナギ。sabちゃんが通るとすだれがよける
 //   YANAGI_ROWS の列ごとに、点を順に大円で結んだ線の上へ、始点から YANAGI_GAP (m) ごとに植える
 //   海（地面が海面 + YANAGI_SHORE より低い所）には植えない。木の形は読み込むたびにランダム
@@ -2681,6 +2690,7 @@ function animate() {
     kurageWander.update(now / 1000, camera, renderer, { dir: pDir, flower: !!held.flower })
     kanis.update(dt, pDir)
     kabutomushis.update(dt)
+    kamihikoukis.update(dt)
     _yanFeet.copy(sabchan.group.position).addScaledVector(pDir, -SAB_FOOT_OFFSET)
     _yanTop.copy(sabchan.group.position).addScaledVector(pDir, 2.63 * SAB_SCALE)   // 頭のてっぺん
     for (const y of yanagis) y.update(now / 1000, dt, camera, renderer, _yanFeet, _yanTop)
