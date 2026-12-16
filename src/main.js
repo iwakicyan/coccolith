@@ -2095,7 +2095,7 @@ const kabutomushis = createKabutomushiWalkers({
     .map(({ lat, lon }) => ({ dir: dirOf(lat, lon), r: KABUTOMUSHI_FOREST_R, count: 10 })),
 })
 
-// 紙ヒコーキ（my-3d-parts/parts/kamihikouki.js の 3D モデル。kamihikouki.js）: 全長 3m、青・オレンジ・緑を 20 機ずつ星じゅうの空に飛ばす（3〜4.5 m/s）
+// 紙ヒコーキ（my-3d-parts/parts/kamihikouki.js の 3D モデル。kamihikouki.js）: 全長 3m、青・オレンジ・緑を 20 機ずつ星じゅうの空に飛ばす（2〜3 m/s）
 //   標高 4〜200m をゆったり上がり下がりしながら、ゆるく曲がって飛ぶ（陸の上は地面から 4m より下には下りない）
 const kamihikoukis = createKamihikoukiFlyers({
   scene, perColor: 20, length: 3, radius: R_C,

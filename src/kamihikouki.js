@@ -13,13 +13,13 @@ import { createKamihikoukiInstances, KAMIHIKOUKI_COLORS } from '../my-3d-parts/p
 //  全部まとめて描く（kamihikouki.js の createKamihikoukiInstances。色ごとに描画 1 回）
 // ============================================================
 
-const SPEED       = [3, 4.5]      // 進む速さ (m/s)。機ごとにこの範囲
+const SPEED       = [2, 3]        // 進む速さ (m/s)。機ごとにこの範囲
 const TURN_MAX    = 0.12          // 曲がる速さの上限 (rad/s)
 const TURN_CHANGE = 6             // 曲がる速さが変わる時間のめやす (s)
 const BANK        = 2.5           // 曲がる速さ (rad/s) に対する翼の傾き (rad) の割合
 const BANK_MAX    = 0.5           // 翼の傾きの上限 (rad)
 const ALT         = [4, 200]      // 標高の範囲 (m)
-const ALT_PERIOD  = [300, 600]    // 上がって下がる 1 回の時間 (s)。機ごとにこの範囲（進む速さに比べて上がり下がりが急になりすぎないように）
+const ALT_PERIOD  = [450, 900]    // 上がって下がる 1 回の時間 (s)。機ごとにこの範囲（進む速さに比べて上がり下がりが急になりすぎないように）
 const CLEAR       = 4             // 地面からこれより下には下りない (m)
 const GROUND_EVERY = 1            // 地面を測る間隔 (s)
 const GROUND_AHEAD = [20, 40]     // 真下のほかに地面を測る所（進む向きにこれだけ先, m）
