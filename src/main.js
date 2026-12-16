@@ -2083,9 +2083,9 @@ const kanis = createKaniWalkers({
   waterLevel: R_OCEAN + TIDE_SHIFT,
 })
 
-// 折り紙のカブトムシ（my-3d-parts/parts/kabutomushi.js の 3D モデル。kabutomushi.js）: 高さ 0.6m、開くたびに星じゅうの陸のランダムな地点に 15 匹（青・オレンジ・緑を 5 匹ずつ）放して、6 本脚で歩き回らせる
+// 折り紙のカブトムシ（my-3d-parts/parts/kabutomushi.js の 3D モデル。kabutomushi.js）: 高さ 0.6m、開くたびに星じゅうの陸のランダムな地点に 36 匹（青・オレンジ・緑を 12 匹ずつ）放して、6 本脚で歩き回らせる
 const kabutomushis = createKabutomushiWalkers({
-  scene, count: 15, height: 0.6, radius: R_C,
+  scene, count: 36, height: 0.6, radius: R_C,
   getGround: groundAt,
   waterLevel: R_OCEAN + TIDE_SHIFT,
 })
