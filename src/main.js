@@ -2084,10 +2084,14 @@ const kanis = createKaniWalkers({
 })
 
 // 折り紙のカブトムシ（my-3d-parts/parts/kabutomushi.js の 3D モデル。kabutomushi.js）: 高さ 0.6m、開くたびに星じゅうの陸のランダムな地点に 36 匹（青・オレンジ・緑を 12 匹ずつ）放して、6 本脚で歩き回らせる
+//   それとは別に、forest1 の森 3 つ（coccolith.js のランドマーク #02〜#04）の真ん中から KABUTOMUSHI_FOREST_R (m) の円の中に 10 匹ずつ放す（円から出ない）
+const KABUTOMUSHI_FOREST_R = 40
 const kabutomushis = createKabutomushiWalkers({
   scene, count: 36, height: 0.6, radius: R_C,
   getGround: groundAt,
   waterLevel: R_OCEAN + TIDE_SHIFT,
+  areas: [{ lat: 45, lon: -20 }, { lat: 54.6, lon: -36.6 }, { lat: 62.5, lon: 5 }]
+    .map(({ lat, lon }) => ({ dir: dirOf(lat, lon), r: KABUTOMUSHI_FOREST_R, count: 10 })),
 })
 
 // 光の粒のヤナギ（yanagi.js）: クラゲの触手と同じ作りの、光の粒のヤナギ。sabちゃんが通るとすだれがよける
