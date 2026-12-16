@@ -2096,11 +2096,10 @@ const kabutomushis = createKabutomushiWalkers({
 })
 
 // 紙ヒコーキ（my-3d-parts/parts/kamihikouki.js の 3D モデル。kamihikouki.js）: 全長 3m、青・オレンジ・緑を 40 機ずつ星じゅうの空に飛ばす（2〜3 m/s）
-//   標高 4〜200m をゆったり上がり下がりしながら、ゆるく曲がって飛ぶ（陸の上は地面から 4m より下には下りない）
+//   機ごとに決めた標高（65〜195m）を真ん中に、10m の幅でゆったり上がり下がりしながら、ゆるく曲がって飛ぶ（地面は測らない。いちばん高い山より上だけを飛ぶ）
 const kamihikoukis = createKamihikoukiFlyers({
-  scene, perColor: 40, length: 3, radius: R_C,
+  scene, perColor: 40, length: 3,
   seaLevel: R_OCEAN,
-  getGround: groundAt,
 })
 
 // 光の粒のヤナギ（yanagi.js）: クラゲの触手と同じ作りの、光の粒のヤナギ。sabちゃんが通るとすだれがよける
