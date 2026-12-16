@@ -49,6 +49,7 @@ import { createKurage, createKurageWander } from './kurage.js'
 import { createYanagi } from './yanagi.js'
 import { plantTrees } from './trees.js'
 import { createKaniWalkers } from './kani.js'
+import { createKabutomushiWalkers } from './kabutomushi.js'
 import { createTsue } from '../my-3d-parts/parts/tsue.js'
 import { createEda } from '../my-3d-parts/parts/eda.js'
 import { createBigSphere } from './bigSphere.js'
@@ -2082,6 +2083,13 @@ const kanis = createKaniWalkers({
   waterLevel: R_OCEAN + TIDE_SHIFT,
 })
 
+// 折り紙のカブトムシ（my-3d-parts/parts/kabutomushi.js の 3D モデル。kabutomushi.js）: 高さ 0.6m、開くたびに星じゅうの陸のランダムな地点に 15 匹（青・オレンジ・緑を 5 匹ずつ）放して、6 本脚で歩き回らせる
+const kabutomushis = createKabutomushiWalkers({
+  scene, count: 15, height: 0.6, radius: R_C,
+  getGround: groundAt,
+  waterLevel: R_OCEAN + TIDE_SHIFT,
+})
+
 // 光の粒のヤナギ（yanagi.js）: クラゲの触手と同じ作りの、光の粒のヤナギ。sabちゃんが通るとすだれがよける
 //   YANAGI_ROWS の列ごとに、点を順に大円で結んだ線の上へ、始点から YANAGI_GAP (m) ごとに植える
 //   海（地面が海面 + YANAGI_SHORE より低い所）には植えない。木の形は読み込むたびにランダム
@@ -2668,6 +2676,7 @@ function animate() {
     kurage.update(now / 1000, camera, renderer)
     kurageWander.update(now / 1000, camera, renderer, { dir: pDir, flower: !!held.flower })
     kanis.update(dt, pDir)
+    kabutomushis.update(dt)
     _yanFeet.copy(sabchan.group.position).addScaledVector(pDir, -SAB_FOOT_OFFSET)
     _yanTop.copy(sabchan.group.position).addScaledVector(pDir, 2.63 * SAB_SCALE)   // 頭のてっぺん
     for (const y of yanagis) y.update(now / 1000, dt, camera, renderer, _yanFeet, _yanTop)
