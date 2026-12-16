@@ -2084,7 +2084,7 @@ const kanis = createKaniWalkers({
 })
 
 // 折り紙のカブトムシ（my-3d-parts/parts/kabutomushi.js の 3D モデル。kabutomushi.js）: 高さ 0.6m、開くたびに星じゅうの陸のランダムな地点に 36 匹（青・オレンジ・緑を 12 匹ずつ）放して、6 本脚で歩き回らせる
-//   それとは別に、forest1 の森 3 つ（coccolith.js のランドマーク #02〜#04）の真ん中から KABUTOMUSHI_FOREST_R (m) の円の中に 10 匹ずつ放す（円から出ない）
+//   それとは別に、forest1 の森 3 つ（coccolith.js のランドマーク #02〜#04）の真ん中から KABUTOMUSHI_FOREST_R (m) の円の中に 10 匹ずつ放す（そこから歩き出し、森の外へも出ていく）
 const KABUTOMUSHI_FOREST_R = 40
 const kabutomushis = createKabutomushiWalkers({
   scene, count: 36, height: 0.6, radius: R_C,
