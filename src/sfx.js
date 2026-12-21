@@ -236,12 +236,12 @@ function warble({ at = 0, f0, f1, f2, dur, peak, rate = 9, depth = 0.025, out })
 export function aomiCall(k = 1, pitch = 1) {
   if (!audio() || k <= 0.01) return
   const out = voiceOut(k)
-  // ピューイ（ふるえながら上がって下りる澄んだ口笛。少し高い音を薄く重ねてきらっと）
-  warble({ f0: 1500 * pitch, f1: 2400 * pitch, f2: 1900 * pitch, dur: 0.55, peak: 0.08, out })
-  warble({ f0: 3000 * pitch, f1: 4800 * pitch, f2: 3800 * pitch, dur: 0.45, peak: 0.012, out })
-  // ホロロ（小さく 3 つ転がって下りる）
-  for (const [n, f] of [[0, 2100], [1, 1900], [2, 1700]]) {
-    tone({ at: 0.62 + n * 0.08, f0: f * pitch, dur: 0.09, peak: 0.045 - n * 0.01, attack: 0.01, out })
+  // ピューイ（ふるえながら上がって下りる澄んだ口笛。低めの声。少し高い音を薄く重ねてきらっと）
+  warble({ f0: 900 * pitch, f1: 1450 * pitch, f2: 1150 * pitch, dur: 0.55, peak: 0.09, out })
+  warble({ f0: 1800 * pitch, f1: 2900 * pitch, f2: 2300 * pitch, dur: 0.45, peak: 0.014, out })
+  // ホロロ（3 つ転がって下りる。ゆっくり長めに、はっきり聞こえる大きさで）
+  for (const [n, f] of [[0, 1250], [1, 1130], [2, 1000]]) {
+    tone({ at: 0.62 + n * 0.24, f0: f * pitch, dur: 0.27, peak: 0.09 - n * 0.015, attack: 0.02, out })
   }
 }
 
