@@ -12,6 +12,7 @@
 //  kaniCall(k, pitch):  カニの鳴き声（カチカチッ → ぷくぷく）。k は大きさ（0〜1。遠いほど小さく）、pitch は 1 匹ずつの声の高さの倍率
 //  sneakerCall(k, pitch, foot): スニーカーの小鳥の鳴き声。黒い小鳥（foot.bird === 'dark'）はチュンチュン、白い小鳥はピィーヨ
 //  aomiCall(k, pitch):  アオミノウミウシの鳴き声（ふるえながら上がって下りる澄んだ口笛のピューイ → 小さくホロロ）
+//  ebidoriCall(k, pitch): えびどりの鳴き声（息まじりのやわらかい音がふくらむフワ・フワッ）
 //  kabutoCall(k, pitch, bug): カブトムシの鳴き声。色（bug.color: 0 青・1 オレンジ・2 緑）で変える（青はブブッ、オレンジはギッギッ、緑はチュルルッ・ピッ）。k・pitch はカニと同じ
 //  setMoving(k): sabちゃんが動いている強さ（0〜1）を毎フレーム渡す。動いている間「フォン…フォン…」と鳴らす
 //  setAmbience({ wind, wave, water }): 環境音の大きさ（0〜1）を毎フレーム渡す。風（いつも小さくサー…と数秒おきに少しふくらむ）と波（海の近くでこもったゴー…がゆっくりふくらんだりしぼんだりする）。water（カメラが水中）なら風・波を消してフォーンをこもらせる。silent（俯瞰中）なら風・波を消す
@@ -246,6 +247,17 @@ export function aomiCall(k = 1, pitch = 1) {
   }
 }
 const HOROLO_N = 8   // ホロロの音の数（1 つ 0.1 秒）
+
+export function ebidoriCall(k = 1, pitch = 1) {
+  if (!audio() || k <= 0.01) return
+  const out = voiceOut(k, 3000)
+  // フワ（ふわっとふくらんで消える息の音 + 少し上がる丸い声）→ フワッ（少し高く、短く切る）
+  for (const [at, f, dur] of [[0, 520, 0.32], [0.3, 620, 0.2]]) {
+    noise({ at, freq: 900 * pitch, q: 0.7, dur, peak: 0.07, attack: dur * 0.45, out })
+    tone({ at, f0: f * pitch, f1: f * 1.35 * pitch, dur, peak: 0.08, attack: dur * 0.4, out })
+    tone({ at, type: 'triangle', f0: f * 2 * pitch, f1: f * 2.7 * pitch, dur: dur * 0.8, peak: 0.012, attack: dur * 0.4, out })
+  }
+}
 
 // --- 動いている間の「フォン…フォン…」 ---
 const HUM_PERIOD = 1.05   // 1 つの「フォン」から次まで (s)

@@ -2152,6 +2152,8 @@ const kaniVoices = createCritterVoices(kanis.crabs, sfx.kaniCall)
 const kabutomushiVoices = createCritterVoices(kabutomushis.bugs, sfx.kabutoCall)
 // スニーカーの小鳥も 1 羽ずつ同じように鳴く（黒い小鳥と白い小鳥で声が違う）
 const sneakerVoices = createCritterVoices(sneakers.pairs.flatMap(p => p.feet), sfx.sneakerCall)
+// えびどりも同じように鳴く（フワフワッ）。海に浮いていて ground を持たないので、距離は星の半径で測る
+const ebidoriVoices = createCritterVoices(ebidoris.floaters, sfx.ebidoriCall, { distOf: (f, sabDir) => f.dir.angleTo(sabDir) * R_C })
 
 // 紙ヒコーキ（my-3d-parts/parts/kamihikouki.js の 3D モデル。kamihikouki.js）: 全長 3m、青・オレンジ・緑を高い帯に 40 機ずつ・低い帯に 20 機ずつ星じゅうの空に飛ばす（2〜3 m/s）
 //   機ごとに決めた標高を真ん中に、ゆったり上がり下がりしながら、ゆるく曲がって飛ぶ（地面は測らない）
@@ -2775,6 +2777,7 @@ function animate() {
     kaniVoices.update(dt, pDir, !overviewMode)
     kabutomushiVoices.update(dt, pDir, !overviewMode)
     sneakerVoices.update(dt, pDir, !overviewMode)
+    ebidoriVoices.update(dt, pDir, !overviewMode)
     aomiVoices.update(dt, pDir, !overviewMode)
     kamihikoukis.update(dt)
     _yanFeet.copy(sabchan.group.position).addScaledVector(pDir, -SAB_FOOT_OFFSET)
