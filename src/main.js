@@ -17,6 +17,8 @@ import { createCoccolith, R_OCEAN, OCEAN_COLOR_A, OCEAN_COLOR_B, GOJUNOTO_AT, CA
 import { createMigration } from './migration.js'
 import { createVeth } from './veth.js'
 import { createCloud1, createFlatCloud } from './cloud1.js'
+import { createSnowCloud } from './snowCloud.js'
+import { createConfettiCloud } from './confettiCloud.js'
 import { mergeStatic } from '../my-3d-parts/parts/mergeStatic.js'
 import { R_C, LAND_LIFT, ORBIT, SPARKLE_AT } from './constants.js'
 import { createGondolaRide, createGondolaTourRide, gondolaTrackDirs, tourTrackDirs, GONDOLA_REACH } from './gondola.js'
@@ -425,6 +427,13 @@ darkFlatCloudDefs.forEach(({ axis, speed }, i) => {
   scene.add(grp)
   flatCloudGroups.push({ grp, axis, speed })
 })
+
+// --- 雪雲 × 1（ランダムな軌道。下から白い雪の粒が降る）---------------
+const snowCloud = createSnowCloud({ scene })
+flatCloudGroups.push(snowCloud)
+// --- 紙吹雪の雲 × 1（雪雲と同じ形。別のランダムな軌道で、紙ヒコーキと同じ 3 色の紙吹雪が降る）---
+const confettiCloud = createConfettiCloud({ scene })
+flatCloudGroups.push(confettiCloud)
 
 // --- 雲生き物 (kummo × 3, gummo × 3) -------------------------
 // 軌道: 球面上のランダム軸を周回、平雲と同高度・同速域
@@ -2686,6 +2695,8 @@ function animate() {
     microraptor.update()
     aominoumiushi.update()
     for (const f of sparkleFountains) f.update(now / 1000, camera, renderer)
+    snowCloud.update(now / 1000, camera, renderer)
+    confettiCloud.update(now / 1000, camera, renderer)
     kurage.update(now / 1000, camera, renderer)
     kurageWander.update(now / 1000, camera, renderer, { dir: pDir, flower: !!held.flower })
     kanis.update(dt, pDir)
