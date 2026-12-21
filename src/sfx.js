@@ -12,6 +12,7 @@
 //  kaniCall(k, pitch):  カニの鳴き声（カチカチッ → ぷくぷく）。k は大きさ（0〜1。遠いほど小さく）、pitch は 1 匹ずつの声の高さの倍率
 //  sneakerCall(k, pitch, foot): スニーカーの小鳥の鳴き声。黒い小鳥（foot.bird === 'dark'）はチュンチュン、白い小鳥はピィーヨ
 //  aomiCall(k, pitch):  アオミノウミウシの鳴き声（ふるえながら上がって下りる澄んだ口笛のピューイ → 小さくホロロ）
+//  bluedogCall(k, pitch): bluedog の鳴き声（小さい犬のワンワンッ）
 //  ebidoriCall(k, pitch): えびどりの鳴き声（息まじりのやわらかい音がふくらむフワ・フワッ）
 //  kabutoCall(k, pitch, bug): カブトムシの鳴き声。色（bug.color: 0 青・1 オレンジ・2 緑）で変える（青はブブッ、オレンジはギッギッ、緑はチュルルッ・ピッ）。k・pitch はカニと同じ
 //  setMoving(k): sabちゃんが動いている強さ（0〜1）を毎フレーム渡す。動いている間「フォン…フォン…」と鳴らす
@@ -247,6 +248,24 @@ export function aomiCall(k = 1, pitch = 1) {
   }
 }
 const HOROLO_N = 8   // ホロロの音の数（1 つ 0.1 秒）
+
+export function bluedogCall(k = 1, pitch = 1) {
+  if (!audio() || k <= 0.01) return
+  const out = voiceOut(k, 2600)
+  // ワン・ワンッ（すっと上がってから落ちる短い声。のどのざらつきに少しノイズを足す）。2 つめは少し高く短く
+  for (const [at, f, dur] of [[0, 560, 0.16], [0.22, 640, 0.13]]) {
+    const t0 = ctx.currentTime + at
+    const o = ctx.createOscillator()
+    o.type = 'sawtooth'
+    o.frequency.setValueAtTime(f * 0.8 * pitch, t0)
+    o.frequency.exponentialRampToValueAtTime(f * pitch, t0 + dur * 0.25)
+    o.frequency.exponentialRampToValueAtTime(f * 0.6 * pitch, t0 + dur)
+    o.connect(envelope(t0, 0.11, 0.012, dur, out))
+    o.start(t0); o.stop(t0 + dur + 0.02)
+    tone({ at, f0: f * 2 * pitch, f1: f * 1.3 * pitch, dur: dur * 0.8, peak: 0.03, attack: 0.01, out })
+    noise({ at, freq: 1400, q: 1, dur: dur * 0.7, peak: 0.05, attack: 0.008, out })
+  }
+}
 
 export function ebidoriCall(k = 1, pitch = 1) {
   if (!audio() || k <= 0.01) return

@@ -2152,6 +2152,8 @@ const kaniVoices = createCritterVoices(kanis.crabs, sfx.kaniCall)
 const kabutomushiVoices = createCritterVoices(kabutomushis.bugs, sfx.kabutoCall)
 // スニーカーの小鳥も 1 羽ずつ同じように鳴く（黒い小鳥と白い小鳥で声が違う）
 const sneakerVoices = createCritterVoices(sneakers.pairs.flatMap(p => p.feet), sfx.sneakerCall)
+// bluedog も同じように鳴く（ワンワンッ）
+const bluedogVoices = createCritterVoices(bluedogs.dogs, sfx.bluedogCall)
 // えびどりも同じように鳴く（フワフワッ）。海に浮いていて ground を持たないので、距離は星の半径で測る
 const ebidoriVoices = createCritterVoices(ebidoris.floaters, sfx.ebidoriCall, { distOf: (f, sabDir) => f.dir.angleTo(sabDir) * R_C })
 
@@ -2777,6 +2779,7 @@ function animate() {
     kaniVoices.update(dt, pDir, !overviewMode)
     kabutomushiVoices.update(dt, pDir, !overviewMode)
     sneakerVoices.update(dt, pDir, !overviewMode)
+    bluedogVoices.update(dt, pDir, !overviewMode)
     ebidoriVoices.update(dt, pDir, !overviewMode)
     aomiVoices.update(dt, pDir, !overviewMode)
     kamihikoukis.update(dt)
