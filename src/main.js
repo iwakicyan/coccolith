@@ -53,6 +53,7 @@ import { plantTrees } from './trees.js'
 import { createKaniWalkers } from './kani.js'
 import { createKabutomushiWalkers } from './kabutomushi.js'
 import { createCritterVoices } from './critterVoice.js'
+import { rand } from './util.js'
 import { createKamihikoukiFlyers, KAMIHIKOUKI_BANDS } from './kamihikouki.js'
 import { createTsue } from '../my-3d-parts/parts/tsue.js'
 import { createEda } from '../my-3d-parts/parts/eda.js'
@@ -2024,6 +2025,20 @@ const funes = createFuneFloaters({
   onRipple: p => waterRipples.spawn(p, { rings: 1, rEnd: 7, life: 2.8, opacity: 0.5 }),
   isVisible: isRippleVisible,
 })
+
+// ボートのそばの水の音（sfx.js の chapu）: いちばん近いボートから CHAPU_NEAR (m) 以内（乗っている間も）にいるあいだ、CHAPU_GAP (s) おきにチャプ、、チャプ、、と鳴らす。近いほど大きい。俯瞰中は鳴らさない
+const CHAPU_NEAR = 8
+const CHAPU_GAP = [0.9, 1.7]
+let chapuT = 0
+function updateFuneChapu(dt) {
+  let d = Infinity
+  for (const b of funes.boats) d = Math.min(d, b.dir.angleTo(pDir) * R_C)
+  if (funes.riding) d = 0
+  if (overviewMode || d >= CHAPU_NEAR) { chapuT = 0; return }   // 離れたら、次に近づいたときはすぐ鳴らす
+  if ((chapuT -= dt) > 0) return
+  chapuT = rand(CHAPU_GAP)
+  sfx.chapu(0.35 + 0.65 * (1 - d / CHAPU_NEAR))
+}
 const sabForFune = { dir: pDir, fwd: pFwd }
 const FUNE_STEP_TAU = 0.3   // (s)
 let funeWasRiding = false, funeGroundPrev = null, funeStepOffset = 0
@@ -2762,6 +2777,7 @@ function animate() {
     ebidoris.update(dt)
     sabForFune.dir = pDir; sabForFune.fwd = pFwd
     funes.update(dt, sabForFune, !overviewMode && !transitioning)   // 近づいたら乗り込む・乗っている間は sabちゃんの位置・向きがボートの位置・向き
+    updateFuneChapu(dt)
     updateAmbientRipples(dt)
     waterRipples.update(dt)
     oceanWaves.update(now / 1000)
