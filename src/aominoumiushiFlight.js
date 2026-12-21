@@ -130,6 +130,7 @@ export function createAominoumiushiTour({ plank, lamps = [], tsues = [], count =
     addLow(tops, 503, 3)
   }
 
+  for (const b of birds) b.pos = new THREE.Vector3()
   const swarm = createAominoumiushiSwarm(birds.length, { width })
   const group = swarm.group
   group.name = 'アオミノウミウシ'
@@ -142,7 +143,8 @@ export function createAominoumiushiTour({ plank, lamps = [], tsues = [], count =
     fwd.addScaledVector(dir, -fwd.dot(dir)).normalize()
     if (fwd.lengthSq() < 0.5) fwd.copy(b.F)
     x.crossVectors(dir, fwd).normalize()
-    return basis.makeBasis(x, dir, fwd).setPosition(dir.x * r, dir.y * r, dir.z * r)
+    b.pos.set(dir.x * r, dir.y * r, dir.z * r)   // いまいる所（group の座標。鳴き声の距離を測るのに使う）
+    return basis.makeBasis(x, dir, fwd).setPosition(b.pos)
   }
 
   // time は使わない（どこにいるか・羽の角度は時計 Date.now で決める）。ほかの update とそろえて受け取るだけ
@@ -165,5 +167,5 @@ export function createAominoumiushiTour({ plank, lamps = [], tsues = [], count =
     swarm.commit()
   }
   update()
-  return { group, update, count: birds.length, flap: AOMINOUMIUSHI_FLAP }
+  return { group, update, birds, count: birds.length, flap: AOMINOUMIUSHI_FLAP }
 }

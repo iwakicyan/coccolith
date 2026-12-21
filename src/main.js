@@ -2150,6 +2150,8 @@ const kabutomushis = createKabutomushiWalkers({
 // カニ・カブトムシの鳴き声（critterVoice.js・sfx.js）: 1 匹ずつ 5 分くらいに 1 回勝手に鳴き（近くにいれば聞こえる）、sabちゃんが 5m の内側に入ったら 1 回鳴く
 const kaniVoices = createCritterVoices(kanis.crabs, sfx.kaniCall)
 const kabutomushiVoices = createCritterVoices(kabutomushis.bugs, sfx.kabutoCall)
+// スニーカーの小鳥も 1 羽ずつ同じように鳴く（黒い小鳥と白い小鳥で声が違う）
+const sneakerVoices = createCritterVoices(sneakers.pairs.flatMap(p => p.feet), sfx.sneakerCall)
 
 // 紙ヒコーキ（my-3d-parts/parts/kamihikouki.js の 3D モデル。kamihikouki.js）: 全長 3m、青・オレンジ・緑を高い帯に 40 機ずつ・低い帯に 20 機ずつ星じゅうの空に飛ばす（2〜3 m/s）
 //   機ごとに決めた標高を真ん中に、ゆったり上がり下がりしながら、ゆるく曲がって飛ぶ（地面は測らない）
@@ -2278,6 +2280,13 @@ const microraptor = createMicroraptorTour({ plank: rasenPair.plank })
 // アオミノウミウシ（aominoumiushiFlight.js）: 50 分ごとに 10 分は休み、40 分は 1 匹ずつ別の道で星を周遊して戻る。幅 2m・40 匹まとめて描く（描画 5 回）
 //   螺旋階段の板の欄干の柱の玉に 20 匹（高く飛ぶ）、地上のライトの頭に 12 匹・昼の側の道沿いの杖のてっぺんに 8 匹（とまる所の高さ＋2m の低い所を飛ぶ。地面は測らない）
 const aominoumiushi = createAominoumiushiTour({ plank: rasenPair.plank, lamps, tsues: tsueTops })
+// アオミノウミウシの鳴き声（critterVoice.js・sfx.js の aomiCall）: カニたちと同じく 5 分くらいに 1 回・5m の内側に入ったら 1 回。空を飛ぶので AOMI_HEAR (m) まで聞こえる。距離は sabちゃんとのまっすぐな距離
+const AOMI_HEAR = 70
+const _aomiPos = new THREE.Vector3()
+const aomiVoices = createCritterVoices(aominoumiushi.birds, sfx.aomiCall, {
+  hear: AOMI_HEAR,
+  distOf: b => _aomiPos.copy(b.pos).applyMatrix4(aominoumiushi.group.matrixWorld).distanceTo(sabchan.group.position),
+})
 
 // 空を飛ぶドット絵スプライト（pixelSprite.js）: pixelArt/flyers/ の絵を全部読み込み、雲より上を count 機ずつ飛ばす
 // 絵を足すときは scripts/import-sprite.mjs で書き出す（名前に 真下・下方・水平・上から があれば flyers/ に入る）
@@ -2765,6 +2774,8 @@ function animate() {
     kabutomushis.update(dt)
     kaniVoices.update(dt, pDir, !overviewMode)
     kabutomushiVoices.update(dt, pDir, !overviewMode)
+    sneakerVoices.update(dt, pDir, !overviewMode)
+    aomiVoices.update(dt, pDir, !overviewMode)
     kamihikoukis.update(dt)
     _yanFeet.copy(sabchan.group.position).addScaledVector(pDir, -SAB_FOOT_OFFSET)
     _yanTop.copy(sabchan.group.position).addScaledVector(pDir, 2.63 * SAB_SCALE)   // 頭のてっぺん

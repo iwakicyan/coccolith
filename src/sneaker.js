@@ -61,7 +61,7 @@ export function createSneakerWalkers({ scene, count = 1, height = 1, radius, get
       let d = move(dir, _side, sign * GAP, radius)
       if (sign > 0) d = move(d, tangent(heading.clone(), d), LEAD, radius)
       const ground = getGround(d)
-      return { matrix: new THREE.Matrix4(), th: 0, sign, dir: d, fwd: tangent(heading.clone(), d), ground,
+      return { matrix: new THREE.Matrix4(), th: 0, sign, bird, dir: d, fwd: tangent(heading.clone(), d), ground,
         from: null, to: null, fwd0: null, g0: 0, g1: 0 }
     })
     pairs.push({ feet, heading, next: 0, phase: 'rest', timer: rand(STOP_TIME), t: 0, left: 0 })

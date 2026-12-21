@@ -10,6 +10,8 @@
 //  kanTake():     取り出し口の缶・台の上の花を取ったとき（コトッ）
 //  kanGive():     ドット絵のキャラに缶をあげたとき（コトッ → ピロン）
 //  kaniCall(k, pitch):  カニの鳴き声（カチカチッ → ぷくぷく）。k は大きさ（0〜1。遠いほど小さく）、pitch は 1 匹ずつの声の高さの倍率
+//  sneakerCall(k, pitch, foot): スニーカーの小鳥の鳴き声。黒い小鳥（foot.bird === 'dark'）はチュンチュン、白い小鳥はピィーヨ
+//  aomiCall(k, pitch):  アオミノウミウシの鳴き声（ふるえながら上がって下りる澄んだ口笛のピューイ → 小さくホロロ）
 //  kabutoCall(k, pitch, bug): カブトムシの鳴き声。色（bug.color: 0 青・1 オレンジ・2 緑）で変える（青はブブッ、オレンジはギッギッ、緑はチュルルッ・ピッ）。k・pitch はカニと同じ
 //  setMoving(k): sabちゃんが動いている強さ（0〜1）を毎フレーム渡す。動いている間「フォン…フォン…」と鳴らす
 //  setAmbience({ wind, wave, water }): 環境音の大きさ（0〜1）を毎フレーム渡す。風（いつも小さくサー…と数秒おきに少しふくらむ）と波（海の近くでこもったゴー…がゆっくりふくらんだりしぼんだりする）。water（カメラが水中）なら風・波を消してフォーンをこもらせる。silent（俯瞰中）なら風・波を消す
@@ -197,6 +199,49 @@ export function kabutoCall(k = 1, pitch = 1, bug) {
       tone({ at: n * 0.04, f0: (n % 2 ? 1900 : 1600) * pitch, dur: 0.045, peak: 0.08, attack: 0.004, out })
     }
     tone({ at: 0.32, f0: 1500 * pitch, f1: 2600 * pitch, dur: 0.09, peak: 0.1, glide: 0.05, out })
+  }
+}
+
+export function sneakerCall(k = 1, pitch = 1, foot) {
+  if (!audio() || k <= 0.01) return
+  const out = voiceOut(k)
+  if (foot && foot.bird === 'white') {
+    // 白い小鳥: ピィー（すっと上がる）→ ヨ（下がって止まる）
+    tone({ f0: 2300 * pitch, f1: 3100 * pitch, dur: 0.22, peak: 0.08, attack: 0.02, glide: 0.18, out })
+    tone({ at: 0.24, f0: 2900 * pitch, f1: 2000 * pitch, dur: 0.12, peak: 0.08, attack: 0.008, glide: 0.1, out })
+  } else {
+    // 黒い小鳥: チュンチュン（高いところから一気に下がる短い声を 2 つ）
+    for (const at of [0, 0.15]) {
+      tone({ at, f0: 4200 * pitch, f1: 2600 * pitch, dur: 0.06, peak: 0.09, attack: 0.003, glide: 0.05, out })
+      tone({ at: at + 0.05, f0: 3000 * pitch, f1: 3400 * pitch, dur: 0.05, peak: 0.05, attack: 0.003, out })
+    }
+  }
+}
+
+// ふるえる（ビブラートのかかった）口笛。f0 → f1 → f2 と dur 秒で上がって下りる
+function warble({ at = 0, f0, f1, f2, dur, peak, rate = 9, depth = 0.025, out }) {
+  const t0 = ctx.currentTime + at
+  const o = ctx.createOscillator()
+  o.frequency.setValueAtTime(f0, t0)
+  o.frequency.exponentialRampToValueAtTime(f1, t0 + dur * 0.4)
+  o.frequency.exponentialRampToValueAtTime(f2, t0 + dur)
+  const lfo = ctx.createOscillator(), lg = ctx.createGain()
+  lfo.frequency.value = rate
+  lg.gain.value = f1 * depth
+  lfo.connect(lg).connect(o.frequency)
+  o.connect(envelope(t0, peak, dur * 0.25, dur, out))
+  for (const n of [o, lfo]) { n.start(t0); n.stop(t0 + dur + 0.02) }
+}
+
+export function aomiCall(k = 1, pitch = 1) {
+  if (!audio() || k <= 0.01) return
+  const out = voiceOut(k)
+  // ピューイ（ふるえながら上がって下りる澄んだ口笛。少し高い音を薄く重ねてきらっと）
+  warble({ f0: 1500 * pitch, f1: 2400 * pitch, f2: 1900 * pitch, dur: 0.55, peak: 0.08, out })
+  warble({ f0: 3000 * pitch, f1: 4800 * pitch, f2: 3800 * pitch, dur: 0.45, peak: 0.012, out })
+  // ホロロ（小さく 3 つ転がって下りる）
+  for (const [n, f] of [[0, 2100], [1, 1900], [2, 1700]]) {
+    tone({ at: 0.62 + n * 0.08, f0: f * pitch, dur: 0.09, peak: 0.045 - n * 0.01, attack: 0.01, out })
   }
 }
 
