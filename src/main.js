@@ -539,12 +539,18 @@ function benchGround(dir) {
   return _groundHits[0].point.length()
 }
 const _benchSnapCos = Math.cos(BENCH_SNAP_DIST / (R_C + LAND_LIFT))
-// 近くのベンチの真ん中へ寄せ、ベンチの上で吸い付いている間は低くする
+// スポーン地点（北極点。hokkyoku の前の 6 角形の台の真ん中）にも、ベンチと同じように吸い付く（低くはならない）
+//   台の上（真ん中から SPAWN_SNAP_DIST 以内）で動かしていなければ、真ん中へ BENCH_SNAP_RATE の速さで寄せる
+const SPAWN_SNAP_DIST = 3   // (m)。台の半径は約 3.45m（hokkyoku.js の PAD_R 2.3 × HOKKYOKU_SCALE 1.5）
+const _spawnSnapDir = new THREE.Vector3(0, 1, 0)
+const _spawnSnapCos = Math.cos(SPAWN_SNAP_DIST / (R_C + LAND_LIFT))
+// 近くのベンチの真ん中（とスポーン地点）へ寄せ、ベンチの上で吸い付いている間は低くする
 function benchSnap(dt, moving) {
   if (!moving) {
     let best = null, bestDot = _benchSnapCos
     for (const B of _benches) { const d = pDir.dot(B.dir); if (d >= bestDot) { best = B; bestDot = d } }
     if (best) pDir.lerp(best.dir, 1 - Math.exp(-BENCH_SNAP_RATE * dt)).normalize()
+    else if (pDir.dot(_spawnSnapDir) >= _spawnSnapCos) pDir.lerp(_spawnSnapDir, 1 - Math.exp(-BENCH_SNAP_RATE * dt)).normalize()
   }
   const sitting = benchOn && !moving
   benchSit += ((sitting ? 1 : 0) - benchSit) * (1 - Math.exp(-dt / BENCH_SIT_TAU))
