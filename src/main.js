@@ -55,6 +55,7 @@ import { createKabutomushiWalkers } from './kabutomushi.js'
 import { createKamihikoukiFlyers, KAMIHIKOUKI_BANDS } from './kamihikouki.js'
 import { createTsue } from '../my-3d-parts/parts/tsue.js'
 import { createEda } from '../my-3d-parts/parts/eda.js'
+import { createHokkyoku } from '../my-3d-parts/landmark/hokkyoku.js'
 import { createBigSphere } from './bigSphere.js'
 import { createBirdFlock } from './birdFlight.js'
 import { createMicroraptorTour } from './microraptorFlight.js'
@@ -773,6 +774,41 @@ const rideCarrier = {
     const center = new THREE.Vector3(0, (ITA_FACE.y0 + ITA_FACE.y1) / 2, 0)   // 板の真ん中（ita のローカル）
     ita.userData.glowSpot = { mesh, local: center, reach: ITA_W / 2 + 2.5, onTap: () => openBoardNotes(board) }
   })
+}
+
+// スポーン地点の建物（my-3d-parts/landmark/hokkyoku.js。作業台 workspace/hokkyoku.html）: 前の 6 角形の台の真ん中を北極点に置く
+//   建物の正面（+z）をスポーンしたときの前（pFwd の最初の向き = +x。経度 -180° の道の向き）へ向けるので、sabちゃんは台の上から建物の外を向いて始まる
+//   HOKKYOKU_SCALE 倍（モデルは全長 13・高さ約 5.8 → 全長 約 13×HOKKYOKU_SCALE m）。地面に HOKKYOKU_SINK (m) めり込ませる
+//   当たり判定：輪と 6 角形の台の上は歩けて、それ以外（左右の壁と梁・奥の真ん中の箱）には入れない
+//     建物ひとつの矩形だと台の上の sabちゃんが外へ押し出されるので、HOKKYOKU_BLOCKS の矩形ごとに見えない当たり判定（footprint を持つ Object3D）を置いて colliders に足す
+//     矩形は建物のモデル単位（hokkyoku.js の原点から見た x・z の範囲）。6 角柱（窓）は頭より上なので入れない
+//   梁と輪のライトの光の流れ・煙突の煙は毎フレーム hokkyoku.userData.update(秒) で動かす。影は落とさず受けない（北極は夜の側）
+let hokkyoku
+{
+  const HOKKYOKU_SCALE = 1.5, HOKKYOKU_SINK = 0.2
+  const up = new THREE.Vector3(0, 1, 0)
+  const wrapper = new THREE.Group()
+  wrapper.name = 'hokkyoku'
+  hokkyoku = createHokkyoku()
+  hokkyoku.position.copy(hokkyoku.userData.spawn).negate()   // 前の 6 角形の台の真ん中を wrapper の原点（北極点）へ
+  wrapper.add(hokkyoku)
+  wrapper.scale.setScalar(HOKKYOKU_SCALE)
+  wrapper.rotation.y = Math.PI / 2   // +z（正面）→ +x
+  wrapper.position.copy(up).multiplyScalar(groundAt(up) - HOKKYOKU_SINK)
+  hokkyoku.traverse(o => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = false } })
+  scene.add(wrapper)
+  const HOKKYOKU_BLOCKS = [
+    { x: [-3.06, -1.99], z: [-5, 2.08] },   // 左の壁と梁
+    { x: [1.99, 3.06], z: [-5, 2.08] },     // 右の壁と梁
+    { x: [-2.16, 2.16], z: [-4.54, -2.04] }, // 真ん中の箱（煙突もこの上）
+  ]
+  for (const { x, z } of HOKKYOKU_BLOCKS) {
+    const c = new THREE.Object3D()
+    c.position.set((x[0] + x[1]) / 2, 0, (z[0] + z[1]) / 2)
+    c.userData.footprint = { halfW: (x[1] - x[0]) / 2, halfD: (z[1] - z[0]) / 2 }
+    hokkyoku.add(c)
+    colliders.push(c)
+  }
 }
 
 // --- 建物の当たり判定 ---------------------------------------
@@ -2711,6 +2747,7 @@ function animate() {
     for (const f of sparkleFountains) f.update(now / 1000, camera, renderer)
     snowCloud.update(now / 1000, camera, renderer)
     confettiCloud.update(now / 1000, camera, renderer)
+    hokkyoku.userData.update(now / 1000)
     kurage.update(now / 1000, camera, renderer)
     kurageWander.update(now / 1000, camera, renderer, { dir: pDir, flower: !!held.flower })
     kanis.update(dt, pDir)
