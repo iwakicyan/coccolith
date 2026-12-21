@@ -239,11 +239,13 @@ export function aomiCall(k = 1, pitch = 1) {
   // ピューイ（ふるえながら上がって下りる澄んだ口笛。低めの声。少し高い音を薄く重ねてきらっと）
   warble({ f0: 900 * pitch, f1: 1450 * pitch, f2: 1150 * pitch, dur: 0.55, peak: 0.09, out })
   warble({ f0: 1800 * pitch, f1: 2900 * pitch, f2: 2300 * pitch, dur: 0.45, peak: 0.014, out })
-  // ホロロ（3 つ転がって下りる。ゆっくり長めに、はっきり聞こえる大きさで）
-  for (const [n, f] of [[0, 1250], [1, 1130], [2, 1000]]) {
-    tone({ at: 0.62 + n * 0.24, f0: f * pitch, dur: 0.27, peak: 0.09 - n * 0.015, attack: 0.02, out })
+  // ホロロロロ…（短い音を HOROLO_N 回、少しずつ低く・小さくしながら転がす）
+  for (let n = 0; n < HOROLO_N; n++) {
+    const f = (n % 2 ? 1150 : 1250) * (1 - 0.25 * n / HOROLO_N)   // 2 つの音を行き来しながら下りる
+    tone({ at: 0.62 + n * 0.1, f0: f * pitch, dur: 0.1, peak: 0.09 * (1 - 0.45 * n / HOROLO_N), attack: 0.01, out })
   }
 }
+const HOROLO_N = 8   // ホロロの音の数（1 つ 0.1 秒）
 
 // --- 動いている間の「フォン…フォン…」 ---
 const HUM_PERIOD = 1.05   // 1 つの「フォン」から次まで (s)
