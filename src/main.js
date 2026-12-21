@@ -2366,6 +2366,20 @@ plantTrees({
   ],
 })
 
+// 自分の影を受けない：影を落とすものは、影を受けない（自分の体に自分の影が落ちると、細かい形の上でジャギジャギの影になる）
+//   ここまでにシーンに置いたもの全部に効かせる。地表・海など星ほどの大きさのもの（外接球の半径が 200m より大きい）は影を受けたままにする
+//   このあとで足すもの（建物の中・あとから作るもの）は、作るところで castShadow なら receiveShadow = false にする
+{
+  const s = new THREE.Sphere()
+  scene.updateMatrixWorld(true)
+  scene.traverse(o => {
+    if (!o.isMesh || !o.castShadow || !o.receiveShadow) return
+    if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere()
+    if (s.copy(o.geometry.boundingSphere).applyMatrix4(o.matrixWorld).radius > 200) return
+    o.receiveShadow = false
+  })
+}
+
 // 地平線の向こう（星の裏）に隠れたものを描かない（horizonCull.js）。星はいちばん低い海底（356m）より少し小さい球とみなす
 // 地形メッシュは地面を測るレイキャストに使うので隠さない
 const horizonCull = createHorizonCull({ scene, radius: R_C - 4, exclude: new Set(terrainMeshes) })
