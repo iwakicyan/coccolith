@@ -12,7 +12,7 @@
 //  kaniCall(k, pitch):  カニの鳴き声（カチカチッ → ぷくぷく）。k は大きさ（0〜1。遠いほど小さく）、pitch は 1 匹ずつの声の高さの倍率
 //  sneakerCall(k, pitch, foot): スニーカーの小鳥の鳴き声。黒い小鳥（foot.bird === 'dark'）はチュンチュン、白い小鳥はピィーヨ
 //  aomiCall(k, pitch):  アオミノウミウシの鳴き声（ふるえながら上がって下りる澄んだ口笛のピューイ → 小さくホロロ）
-//  chapu(k):      ボートのそばで水が船べりに当たるチャプ（k は大きさ 0〜1）
+//  chapu(k):      ボートのそばで水が船べりに当たるチャッ（k は大きさ 0〜1）
 //  bluedogCall(k, pitch): bluedog の鳴き声（小さい犬のワンワンッ）
 //  ebidoriCall(k, pitch): えびどりの鳴き声（息まじりのやわらかい音がふくらむフワ・フワッ）
 //  kabutoCall(k, pitch, bug): カブトムシの鳴き声。色（bug.color: 0 青・1 オレンジ・2 緑）で変える（青はブブッ、オレンジはギッギッ、緑はチュルルッ・ピッ）。k・pitch はカニと同じ
@@ -254,9 +254,8 @@ export function chapu(k = 1) {
   if (!audio() || k <= 0.01) return
   const out = voiceOut(k, 3500)
   const p = 0.9 + Math.random() * 0.25   // 毎回少し高さを変える
-  // チャ（水が当たるしぶき）→ プ（下がる丸い音）。最後に小さいしずく
+  // チャ（水が当たるしぶき）→ 小さいしずく（「プ」の下がる丸い音は、なしにした）
   noise({ freq: 1600 * p, q: 0.9, dur: 0.09, peak: 0.07, attack: 0.006, out })
-  tone({ at: 0.02, f0: 620 * p, f1: 260 * p, dur: 0.13, peak: 0.12, attack: 0.008, glide: 0.07, out })
   tone({ at: 0.13, f0: 900 * p, f1: 1300 * p, dur: 0.05, peak: 0.025, glide: 0.04, out })
 }
 
