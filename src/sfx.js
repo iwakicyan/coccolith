@@ -289,7 +289,7 @@ export function ebidoriCall(k = 1, pitch = 1) {
 }
 
 // --- 動いている間の「フォン…フォン…」 ---
-const HUM_PERIOD = 1.05   // 1 つの「フォン」から次まで (s)
+const HUM_PERIOD = 2      // 1 つの「フォン」から次まで (s)。1.05 では詰まりすぎたので 2
 const HUM_MIN    = 0.1    // これより弱い入力では鳴らさない
 const HUM_DELAY  = 0.2    // ディレイの間隔 (s)
 const HUM_FEEDBACK = 0.55 // 繰り返すたびに残る割合
