@@ -1,0 +1,38 @@
+import { rand } from './util.js'
+
+// ============================================================
+//  生き物（カニ・カブトムシなど）の鳴き声を鳴らすタイミングを決める
+//    1 匹ずつ PERIOD (s) くらいに 1 回、勝手に鳴く（鳴いた所が sabちゃんから HEAR (m) より遠ければ聞こえない。近いほど大きい）
+//    sabちゃんが NEAR (m) の内側に入ったとき 1 回鳴く（NEAR + 1m より離れたら、また入ったときに鳴く）
+//  call(k, pitch): sfx.js の鳴き声（k は大きさ 0〜1、pitch は 1 匹ずつ少しずらした声の高さ）
+// ============================================================
+
+const PERIOD = [240, 360]   // 勝手に鳴く間隔 (s)。平均 5 分
+const NEAR   = 5            // sabちゃんがこの内側に入ったら鳴く (m)
+const HEAR   = 25           // 勝手に鳴く声が聞こえる距離 (m)
+const PITCH  = [0.88, 1.15] // 1 匹ずつの声の高さの倍率
+
+// animals: { dir（星の中心からの向き。長さ 1）, ground（中心からの高さ m） } の配列（毎フレーム動いていてよい）
+export function createCritterVoices(animals, call) {
+  // 開いた直後にみんな一斉に鳴かないよう、最初の 1 回はばらばらにする
+  const st = animals.map(() => ({ timer: Math.random() * PERIOD[1], near: false, pitch: rand(PITCH) }))
+
+  // sabDir: sabちゃんの足元の向き（長さ 1）/ hearing: false なら鳴かない（俯瞰中など）。近づいたかどうかは覚え直す
+  function update(dt, sabDir, hearing = true) {
+    for (let i = 0; i < animals.length; i++) {
+      const a = animals[i], s = st[i]
+      const d = a.dir.angleTo(sabDir) * a.ground
+      const wasNear = s.near
+      s.near = s.near ? d < NEAR + 1 : d < NEAR
+      s.timer -= dt
+      if (s.near && !wasNear) {
+        if (hearing) call(1, s.pitch)
+        s.timer = rand(PERIOD)   // 鳴いたばかりなので、勝手に鳴くのは次の回にまわす
+      } else if (s.timer <= 0) {
+        s.timer = rand(PERIOD)   // 聞こえないときも次の回へ進める（戻ったときに一斉に鳴かないように）
+        if (hearing && d < HEAR) call((1 - d / HEAR) ** 2, s.pitch)
+      }
+    }
+  }
+  return { update }
+}

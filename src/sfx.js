@@ -9,6 +9,8 @@
 //  kanDrop():     自販機の取り出し口に缶が出たとき（ガチャン）
 //  kanTake():     取り出し口の缶・台の上の花を取ったとき（コトッ）
 //  kanGive():     ドット絵のキャラに缶をあげたとき（コトッ → ピロン）
+//  kaniCall(k, pitch):  カニの鳴き声（カチカチッ → ぷくぷく）。k は大きさ（0〜1。遠いほど小さく）、pitch は 1 匹ずつの声の高さの倍率
+//  kabutoCall(k, pitch): カブトムシの鳴き声（ギッギッ → ブブッ）。k・pitch はカニと同じ
 //  setMoving(k): sabちゃんが動いている強さ（0〜1）を毎フレーム渡す。動いている間「フォン…フォン…」と鳴らす
 //  setAmbience({ wind, wave, water }): 環境音の大きさ（0〜1）を毎フレーム渡す。風（いつも小さくサー…と数秒おきに少しふくらむ）と波（海の近くでこもったゴー…がゆっくりふくらんだりしぼんだりする）。water（カメラが水中）なら風・波を消してフォーンをこもらせる。silent（俯瞰中）なら風・波を消す
 //  setMusic(name, k): BGM の曲ごとの大きさ（0〜1）を毎フレーム渡す。ドット絵のキャラの近くで流す（ambient: Abi・ゆっくり重なる和音とベル / light: Rifta・軽い分散和音 / seaside: razarasi・のんびりした南の海のウクレレ）
@@ -144,6 +146,46 @@ export function kanGive() {
     tone({ at, f0: f, dur: 0.5, peak: 0.07, attack: 0.004 })
     tone({ at, type: 'triangle', f0: f * 2, dur: 0.15, peak: 0.012, attack: 0.002 })   // 少しきらっと
   }
+}
+
+// --- 生き物の鳴き声（critterVoice.js が鳴らす） ---
+// 遠いほど小さくする音量のつまみを作って返す（鳴り終わったら勝手に消える）
+function voiceOut(k, filter) {
+  const g = ctx.createGain()
+  g.gain.value = k
+  g.connect(master)
+  if (!filter) return g
+  const f = ctx.createBiquadFilter()
+  f.type = 'lowpass'; f.frequency.value = filter
+  f.connect(g)
+  return f
+}
+
+export function kaniCall(k = 1, pitch = 1) {
+  if (!audio() || k <= 0.01) return
+  const out = voiceOut(k)
+  // カチカチッ（はさみを鳴らす短い硬い音を 3 つ）
+  for (const at of [0, 0.08, 0.16]) {
+    tone({ at, type: 'triangle', f0: 2400 * pitch, f1: 1800 * pitch, dur: 0.035, peak: 0.1, attack: 0.002, out })
+    noise({ at, freq: 4200, q: 2, dur: 0.025, peak: 0.12, attack: 0.001, out })
+  }
+  // ぷくぷく（口から出る小さい泡。下から上へ上がる丸い音）
+  for (const [at, f] of [[0.3, 520], [0.38, 640], [0.47, 580]]) {
+    tone({ at, f0: f * pitch, f1: f * 1.9 * pitch, dur: 0.07, peak: 0.13, glide: 0.06, out })
+  }
+}
+
+export function kabutoCall(k = 1, pitch = 1) {
+  if (!audio() || k <= 0.01) return
+  const out = voiceOut(k, 2200)
+  // ギッギッ（固いからだをこすり合わせるきしむ音を 2 つ）
+  for (const at of [0, 0.14]) {
+    tone({ at, type: 'sawtooth', f0: 620 * pitch, f1: 430 * pitch, dur: 0.09, peak: 0.12, attack: 0.004, out })
+    noise({ at, freq: 1500, q: 3, dur: 0.07, peak: 0.08, out })
+  }
+  // ブブッ（羽を少しだけ震わせる低い音）
+  tone({ at: 0.34, type: 'sawtooth', f0: 110 * pitch, f1: 95 * pitch, dur: 0.1, peak: 0.16, attack: 0.01, out })
+  tone({ at: 0.47, type: 'sawtooth', f0: 115 * pitch, f1: 90 * pitch, dur: 0.16, peak: 0.16, attack: 0.01, out })
 }
 
 // --- 動いている間の「フォン…フォン…」 ---
