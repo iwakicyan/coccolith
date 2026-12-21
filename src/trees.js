@@ -14,6 +14,7 @@ import { dirOf } from './util.js'
 //  count の代わりに at: [{ lat, lon }, ...] を書くと、その場所に 1 本ずつ植える（緑の地面か・じゃまものがないかは見ない。大きさと向きは seed で決まる）
 //    ばらまく木は at の木を避けず、at の木はまわりの木の数え方にも入れない（at を足しても、ばらまく木の場所は変わらない）
 //  植えたあと、まわり LONELY_R (m) にほかの木が 1 本もない木は抜く（count より少なくなる）
+//  そのあと、じゃまになるばらまいた木を TREE_MOVES で 1 本ずつ別の場所へ移す（ほかの木の場所は変わらない）
 //
 //  緑の地面かどうかは地形メッシュの頂点の色で見る（coccolith.js の地表は緯度・経度に 64 分割した球で、頂点ごとに陸・道・山・島・海の色を塗っている）
 //    木の根もとと、梢の縁より 1m 外の 6 か所が、どれも「4 隅の頂点がみな緑（LAND_COLOR / LAND_COLOR_N）のマス」に入っていれば緑の地面とする
@@ -65,6 +66,14 @@ export const TREE_PLANTINGS = [
   ] },
 ]
 
+// ばらまいた木のうち、じゃまになる木を 1 本ずつ別の場所へ移す（植え終わってから移すので、ほかの木の場所は変わらない）
+//   from のいちばん近く（MOVE_PICK_R (m) 以内）のばらまいた木を to へ移す。大きさと向きはそのまま、根もとは to の地面に合わせる
+//   from にばらまいた木がなければ何もしない（TREE_PLANTINGS を変えて木の場所が変わったときは、from を測り直す）
+export const TREE_MOVES = [
+  { from: { lat: -38.24, lon: 67.10 }, to: { lat: -35, lon: 67.4 } },   // ライト light01（lat -38.196・lon 66.984）に重なっていた木
+]
+const MOVE_PICK_R = 5
+
 const CHUNK_DEG = 60          // まとめる区画の大きさ（緯度・経度 °）
 const CLEAR = 1               // 梢の縁から建物・緑でないところまであける (m)
 const SINK = 0.15             // 根もとを地面に沈める量（1 倍のとき。倍率を掛ける）(m)
@@ -75,10 +84,10 @@ const LONELY_R = 30           // 植えたあと、まわり LONELY_R (m) にほ
 //   obstacles: 避けるものの Object3D の配列（動くもの・開くたびに場所が変わるものは入れない。入れると開くたびに生える所が変わる）
 //   surface: coccolith.js の地表メッシュ（64 分割の SphereGeometry を押し出したもの）/ landColors: 緑の頂点の色（THREE.Color の配列）
 //   シーンに木を足して、植えた本数を返す。シーンにほかのものを置き終わってから呼ぶ
-export function plantTrees({ scene, obstacles: obstacleRoots, surface, landColors, avoid = [], plantings = TREE_PLANTINGS }) {
+export function plantTrees({ scene, obstacles: obstacleRoots, surface, landColors, avoid = [], plantings = TREE_PLANTINGS, moves = TREE_MOVES }) {
   const green = greenGround(surface, landColors)
   const obstacles = collectObstacles(obstacleRoots)
-  const planted = []   // ばらまいた木 { dir, gap, tree }
+  const planted = []   // ばらまいた木 { dir, gap, scale, tree }
   const placedAt = []  // at で植えた木 { dir, tree }
   const chunks = new Map()
 
@@ -117,7 +126,7 @@ export function plantTrees({ scene, obstacles: obstacleRoots, surface, landColor
       if (obstacles.some(o => base.distanceTo(o.center) < o.radius + reach)) continue
       if (avoid.some(({ dirs, r }) => { const cosMax = Math.cos((r + reach) / R_C); return dirs.some(d => d.dot(dir) > cosMax) })) continue
 
-      planted.push({ dir, gap: p.gap, tree: makeTree(dir, ground, scale, yaw) })
+      planted.push({ dir, gap: p.gap, scale, tree: makeTree(dir, ground, scale, yaw) })
       n++
     }
   }
@@ -125,6 +134,18 @@ export function plantTrees({ scene, obstacles: obstacleRoots, surface, landColor
   // まわりに木のない木を抜く。抜いた木はほかのどの木からも LONELY_R より遠いので、抜いてもほかの木のまわりの本数は変わらない（1 回で済む）
   const cosLonely = Math.cos(LONELY_R / R_C)
   const kept = planted.filter(a => planted.some(b => b !== a && a.dir.dot(b.dir) >= cosLonely))
+  // じゃまになる木を移す（TREE_MOVES）
+  for (const { from, to } of moves) {
+    const f = dirOf(from.lat, from.lon)
+    const near = kept.reduce((b, o) => (!b || o.dir.angleTo(f) < b.dir.angleTo(f) ? o : b), null)
+    if (!near || near.dir.angleTo(f) * R_C > MOVE_PICK_R) continue
+    const dir = dirOf(to.lat, to.lon)
+    const ground = green.heightAt(dir, true) ?? R_C + LAND_LIFT
+    const turn = new THREE.Quaternion().setFromUnitVectors(near.dir, dir)   // 向き（地面に対する回り）はそのまま、立つ向きだけ to の地面に合わせる
+    near.tree.quaternion.premultiply(turn)
+    near.tree.position.copy(dir).multiplyScalar(ground - SINK * near.scale)
+    near.dir = dir
+  }
   for (const { dir, tree } of [...kept, ...placedAt]) chunkOf(chunks, dir).push(tree)
 
   for (const trees of chunks.values()) {
