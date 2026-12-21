@@ -56,7 +56,7 @@ export function createKabutomushiWalkers({ scene, count = 15, height = 0.6, radi
     const fwd = new THREE.Vector3().randomDirection()
     fwd.addScaledVector(dir, -fwd.dot(dir)).normalize()
     bugs.push({ dir, fwd, ground, ground0: ground, ground1: null, travel: 0, turn: 0, turnTarget: 0,
-      walking: Math.random() < 0.5, timer: rand(REST_TIME), poser: createKabutomushiPoser(), matrix: new THREE.Matrix4() })
+      color: colors[i], walking: Math.random() < 0.5, timer: rand(REST_TIME), poser: createKabutomushiPoser(), matrix: new THREE.Matrix4() })
   }
 
   function update(dt) {
