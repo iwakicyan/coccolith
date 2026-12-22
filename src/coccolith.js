@@ -1286,7 +1286,7 @@ export function createCoccolith({ renderer = null } = {}) {
     const SR_LAT = 15.4, SR_LON = 150.0
     const SR_STEP = 16    // 同じ列の隣どうしの中心の間隔 (m)
     const SR_ROW = 13     // 真ん中の通りから列の中心までの距離 (m)
-    const SR_SINK = 0.3   // 地面に埋める深さ (m)
+    const SR_SINK = 0.5   // 地面に埋める深さ (m)
     const SR_NAMES = ['イ', 'ロ', 'ハ', 'ニ', 'ホ', 'ヘ', 'ト', 'チ', 'リ', 'ヌ']
     const R_S = R_C + LAND_LIFT
     const showrooms = new THREE.Group()
