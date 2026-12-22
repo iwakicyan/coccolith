@@ -6,7 +6,7 @@ import { addShapeDoorGlow } from '../doorGlow.js'
 //  モデルルーム 室内（my-3d-parts の landmark/showroom.js。外観は coccolith で 2 倍の箱として置いている）
 //  createShowroom でスタイルの部屋（床・壁・天井・家具・スイッチパネル）をそのまま作り、SCALE 倍して置く
 //  座標: 部屋と同じ向き（原点 = 床の真ん中、+z が出入口の側）、y=0 が床。寸法は部屋 × SCALE (m)
-//  当たり判定は壁（外形に沿った 8 枚。出入口も閉じた扉として壁扱い）と、床に置いた背の高さのある家具の外形の箱（片付けで消えるものは除く）
+//  当たり判定は壁（外形に沿った 8 枚。出入口も閉じた扉として壁扱い）と、机・ベッド・ソファ（SOLID_KAGU）の外形の箱
 //  出入口の内側の黒い面に近づくと輪郭が光り、タップで外へ出る
 //  スイッチパネル（出入口の右わき）はタップで使える（main.js が def.tap に画面のタップの光線を渡す）：
 //    WALL / FLOOR は押した所に色を選ぶパネルを出す、WARM / BRIGHT は光の色・明るさを 5 段で、TIDY は散らかったものを隠す
@@ -16,8 +16,7 @@ import { addShapeDoorGlow } from '../doorGlow.js'
 const SCALE = 2   // coccolith で外観を置いている倍率
 const { O, H, DOOR } = SHOWROOM
 const WALL_T = 1                  // 壁の当たり判定の厚さ（外側へ）(m)
-const LOW = 0.15                  // これより背の低い家具（敷物・くつ・散らばった物）は通り抜けられる（部屋の寸法 m）
-const SMALL = 0.25                // 縦横ともこれより小さい家具も通り抜けられる（部屋の寸法 m）
+const SOLID_KAGU = new Set(['desk', 'bed', 'bunk', 'charpai', 'crib', 'sofa', 'lowseat'])   // ぶつかる家具：机・ベッド・ソファだけ（ほかは通り抜けられる）
 const EXIT_DIST = 1.4             // 出入口からこの距離 (m) 以内で外へ出られる
 const SPAWN_IN = 1.2              // 入ったときの、出入口から奥への距離 (m)
 
@@ -72,12 +71,9 @@ export function createShowroomInterior(style) {
   }
   const bb = new THREE.Box3()
   for (const m of kagu.children) {
-    const mount = m.userData.mount
-    if (!m.isMesh || m.userData.wall || m.userData.mess || mount === 'ceil' || mount === 'flat' || mount === 'wall') continue   // 片付けで消えるもの（mess）は通り抜けられる
+    if (!m.isMesh || !SOLID_KAGU.has(m.userData.kagu) || m.userData.mess) continue
     m.geometry.computeBoundingBox()
-    bb.copy(m.geometry.boundingBox).applyMatrix4(m.matrixWorld)   // 本体だけ（子の、片付けで消える干した服などは入れない）
-    if (bb.max.y < LOW * SCALE) continue
-    if (bb.max.x - bb.min.x < SMALL * SCALE && bb.max.z - bb.min.z < SMALL * SCALE) continue
+    bb.copy(m.geometry.boundingBox).applyMatrix4(m.matrixWorld)
     boxes.push([bb.min.x, bb.max.x, bb.min.z, bb.max.z, 0, bb.max.y])
   }
 
@@ -119,9 +115,7 @@ export function createShowroomInterior(style) {
   window.addEventListener('pointerdown', e => { if (box.style.display !== 'none' && !box.contains(e.target)) closeBox() }, true)
   window.addEventListener('keydown', e => { if (e.key === 'Escape') closeBox() })
   const openBox = (key, x, y) => {
-    const own = key === 'wall' ? st.wall : st.floor
-    const list = key === 'wall' ? SHOWROOM_WALL_COLORS : SHOWROOM_FLOOR_COLORS
-    const all = [own, ...list.filter(c => c.toLowerCase() !== own.toLowerCase())]
+    const all = key === 'wall' ? SHOWROOM_WALL_COLORS : SHOWROOM_FLOOR_COLORS   // 10 スタイルの色を全部集めたプリセット
     const show = () => {
       box.innerHTML = `<div style="margin:0 2px 8px">${key === 'wall' ? 'WALL' : 'FLOOR'}</div>`
       const row = document.createElement('div')
