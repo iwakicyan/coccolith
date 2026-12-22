@@ -92,7 +92,7 @@ export function createShowroomInterior(style) {
   // ── スイッチパネル
   const st = showroomStyle(style)
   const panel = shell.userData.panel
-  const state = { wall: st.wall, floor: st.floor, warm: 2, bright: 2, tidy: false }
+  const state = { wall: st.wall, floor: st.floor, ...SHOWROOM_LIGHT.start, tidy: false }
   const sync = () => panel.userData.setState(state)
   const applyLight = () => {
     const c = new THREE.Color(SHOWROOM_LIGHT.warm[state.warm]), k = SHOWROOM_LIGHT.bright[state.bright]
@@ -149,7 +149,7 @@ export function createShowroomInterior(style) {
     if (!p) return false
     if (p.key === 'wall' || p.key === 'floor') setTimeout(() => openBox(p.key, e.clientX, e.clientY))   // 閉じる処理（pointerdown）のあとで開く
     else if (p.key === 'tidy') { state.tidy = !state.tidy; updateShowroomKagu(kagu, shell, state.tidy); sync() }
-    else { state[p.key] = Math.max(0, Math.min(4, state[p.key] + p.dir)); applyLight() }
+    else { state[p.key] = Math.max(0, Math.min(SHOWROOM_LIGHT[p.key].length - 1, state[p.key] + p.dir)); applyLight() }
     return true
   }
   sync()
