@@ -5,7 +5,7 @@ import { rand } from './util.js'
 //    1 匹ずつ PERIOD (s) くらいに 1 回、勝手に鳴く（鳴いた所が sabちゃんから HEAR (m) より遠ければ聞こえない。近いほど大きい）
 //    sabちゃんが NEAR (m) の内側に入ったとき 1 回鳴く（NEAR + 1m より離れたら、また入ったときに鳴く）
 //  call(k, pitch, animal): sfx.js の鳴き声（k は大きさ 0〜1、pitch は 1 匹ずつ少しずらした声の高さ、animal は鳴く 1 匹）
-//  near・hear で NEAR・HEAR を変えられる（空を飛ぶものは hear を広く）。falloff は離れたときの音の下がり方（大きさ＝(1 − 距離/hear) の falloff 乗。2 は近くでぐっと下がる・1 はまっすぐゆるやかに下がる）。distOf(animal, sabDir) を渡すと、sabちゃんまでの距離をそれで測る（地面にいないもの用）
+//  near・hear で NEAR・HEAR を変えられる（空を飛ぶものは hear を広く）。falloff は離れたときの音の下がり方（大きさ＝(1 − 距離/hear) の falloff 乗。2 は近くでぐっと下がる・1 はまっすぐゆるやかに下がる）。distOf(animal, sabDir) を渡すと、sabちゃんまでの距離をそれで測る（地面にいないもの用）。nearDistOf を渡すと、近づいたかどうかだけそれで測る（空を飛ぶものを真下から近づいても鳴かせる用）
 // ============================================================
 
 const PERIOD = [240, 360]   // 勝手に鳴く間隔 (s)。平均 5 分
@@ -18,7 +18,7 @@ const FALLOFF = 2           // 離れたときの音の下がり方（上の説�
 const groundDist = (a, sabDir) => a.dir.angleTo(sabDir) * a.ground
 
 // animals: 1 匹ずつの配列（毎フレーム動いていてよい）。distOf を渡さないときは { dir（星の中心からの向き。長さ 1）, ground（中心からの高さ m） }
-export function createCritterVoices(animals, call, { near = NEAR, hear = HEAR, falloff = FALLOFF, distOf = groundDist } = {}) {
+export function createCritterVoices(animals, call, { near = NEAR, hear = HEAR, falloff = FALLOFF, distOf = groundDist, nearDistOf = distOf } = {}) {
   // 開いた直後にみんな一斉に鳴かないよう、最初の 1 回はばらばらにする
   const st = animals.map(() => ({ timer: Math.random() * PERIOD[1], near: false, pitch: rand(PITCH) }))
 
@@ -27,8 +27,9 @@ export function createCritterVoices(animals, call, { near = NEAR, hear = HEAR, f
     for (let i = 0; i < animals.length; i++) {
       const a = animals[i], s = st[i]
       const d = distOf(a, sabDir)
+      const dn = nearDistOf === distOf ? d : nearDistOf(a, sabDir)
       const wasNear = s.near
-      s.near = s.near ? d < near + 1 : d < near
+      s.near = s.near ? dn < near + 1 : dn < near
       s.timer -= dt
       if (s.near && !wasNear) {
         if (hearing) call(1, s.pitch, a)

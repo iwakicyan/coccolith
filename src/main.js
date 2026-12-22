@@ -2308,10 +2308,15 @@ const aominoumiushi = createAominoumiushiTour({ plank: rasenPair.plank, lamps, t
 // アオミノウミウシの鳴き声（critterVoice.js・sfx.js の aomiCall）: カニたちと同じく 5 分くらいに 1 回・5m の内側に入ったら 1 回。空を飛ぶので AOMI_HEAR (m) まで聞こえる。距離は sabちゃんとのまっすぐな距離
 const AOMI_HEAR = 50
 const _aomiPos = new THREE.Vector3()
+//   近づいたら鳴く判定は、空の上にいてまっすぐな距離では届かないので、真下の地面に沿った距離が AOMI_NEAR (m) 以内で鳴く
+const AOMI_NEAR = 10
+const _aomiWorld = b => _aomiPos.copy(b.pos).applyMatrix4(aominoumiushi.group.matrixWorld)
 const aomiVoices = createCritterVoices(aominoumiushi.birds, sfx.aomiCall, {
   hear: AOMI_HEAR,
+  near: AOMI_NEAR,
   falloff: 1,   // 遠くでも聞こえるよう、離れたときの下がり方をゆるやかに
-  distOf: b => _aomiPos.copy(b.pos).applyMatrix4(aominoumiushi.group.matrixWorld).distanceTo(sabchan.group.position),
+  distOf: b => _aomiWorld(b).distanceTo(sabchan.group.position),
+  nearDistOf: (b, sabDir) => _aomiWorld(b).angleTo(sabDir) * R_C,
 })
 
 // 空を飛ぶドット絵スプライト（pixelSprite.js）: pixelArt/flyers/ の絵を全部読み込み、雲より上を count 機ずつ飛ばす
