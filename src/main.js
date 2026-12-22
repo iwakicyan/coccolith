@@ -2306,7 +2306,7 @@ const microraptor = createMicroraptorTour({ plank: rasenPair.plank })
 //   螺旋階段の板の欄干の柱の玉に 20 匹（高く飛ぶ）、地上のライトの頭に 12 匹・昼の側の道沿いの杖のてっぺんに 8 匹（とまる所の高さ＋2m の低い所を飛ぶ。地面は測らない）
 const aominoumiushi = createAominoumiushiTour({ plank: rasenPair.plank, lamps, tsues: tsueTops })
 // アオミノウミウシの鳴き声（critterVoice.js・sfx.js の aomiCall）: カニたちと同じく 5 分くらいに 1 回・5m の内側に入ったら 1 回。空を飛ぶので AOMI_HEAR (m) まで聞こえる。距離は sabちゃんとのまっすぐな距離
-const AOMI_HEAR = 120
+const AOMI_HEAR = 50
 const _aomiPos = new THREE.Vector3()
 const aomiVoices = createCritterVoices(aominoumiushi.birds, sfx.aomiCall, {
   hear: AOMI_HEAR,
