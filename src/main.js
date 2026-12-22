@@ -2174,8 +2174,9 @@ const kabutomushiVoices = createCritterVoices(kabutomushis.bugs, sfx.kabutoCall)
 const sneakerVoices = createCritterVoices(sneakers.pairs.flatMap(p => p.feet), sfx.sneakerCall)
 // bluedog も同じように鳴く（ワンワンッ）
 const bluedogVoices = createCritterVoices(bluedogs.dogs, sfx.bluedogCall)
-// えびどりも同じように鳴く（フワフワッ）。海に浮いていて ground を持たないので、距離は星の半径で測る
-const ebidoriVoices = createCritterVoices(ebidoris.floaters, sfx.ebidoriCall, { distOf: (f, sabDir) => f.dir.angleTo(sabDir) * R_C })
+// えびどりも同じように鳴く（フワフワッ）。海に浮いていて ground を持たないので、距離は星の半径で測る。海の上で見通しがいいので EBIDORI_HEAR (m) まで聞こえる
+const EBIDORI_HEAR = 50
+const ebidoriVoices = createCritterVoices(ebidoris.floaters, sfx.ebidoriCall, { hear: EBIDORI_HEAR, distOf: (f, sabDir) => f.dir.angleTo(sabDir) * R_C })
 
 // 紙ヒコーキ（my-3d-parts/parts/kamihikouki.js の 3D モデル。kamihikouki.js）: 全長 3m、青・オレンジ・緑を高い帯に 40 機ずつ・低い帯に 20 機ずつ星じゅうの空に飛ばす（2〜3 m/s）
 //   機ごとに決めた標高を真ん中に、ゆったり上がり下がりしながら、ゆるく曲がって飛ぶ（地面は測らない）
@@ -2305,7 +2306,7 @@ const microraptor = createMicroraptorTour({ plank: rasenPair.plank })
 //   螺旋階段の板の欄干の柱の玉に 20 匹（高く飛ぶ）、地上のライトの頭に 12 匹・昼の側の道沿いの杖のてっぺんに 8 匹（とまる所の高さ＋2m の低い所を飛ぶ。地面は測らない）
 const aominoumiushi = createAominoumiushiTour({ plank: rasenPair.plank, lamps, tsues: tsueTops })
 // アオミノウミウシの鳴き声（critterVoice.js・sfx.js の aomiCall）: カニたちと同じく 5 分くらいに 1 回・5m の内側に入ったら 1 回。空を飛ぶので AOMI_HEAR (m) まで聞こえる。距離は sabちゃんとのまっすぐな距離
-const AOMI_HEAR = 70
+const AOMI_HEAR = 120
 const _aomiPos = new THREE.Vector3()
 const aomiVoices = createCritterVoices(aominoumiushi.birds, sfx.aomiCall, {
   hear: AOMI_HEAR,
