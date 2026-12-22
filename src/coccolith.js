@@ -1286,6 +1286,7 @@ export function createCoccolith({ renderer = null } = {}) {
     const SR_LAT = 15.4, SR_LON = 150.0
     const SR_STEP = 16    // 同じ列の隣どうしの中心の間隔 (m)
     const SR_ROW = 13     // 真ん中の通りから列の中心までの距離 (m)
+    const SR_SINK = 0.3   // 地面に埋める深さ (m)
     const SR_NAMES = ['イ', 'ロ', 'ハ', 'ニ', 'ホ', 'ヘ', 'ト', 'チ', 'リ', 'ヌ']
     const R_S = R_C + LAND_LIFT
     const showrooms = new THREE.Group()
@@ -1306,7 +1307,7 @@ export function createCoccolith({ renderer = null } = {}) {
       house.name = `モデルルーム ${SR_NAMES[i]}（${st.name}）`
       house.children[0].material = bodyMat
       wrapper.add(house)
-      placeOnSurface(showrooms, wrapper, lat, lon, R_S - 0.05)
+      placeOnSurface(showrooms, wrapper, lat, lon, R_S - SR_SINK)
       house.rotation.y = headingTo(wrapper, lat, row === 0 ? lon + 1 : SR_LON)   // lon の増える側の列は lon の増える向き、減る側の列は真ん中の通りへ
       landmarkShadow(house, wrapper)
       // 出入口：光る輪郭は同じ形を 0.06 広げて出入口の板の後ろに、輪郭線は少し手前に
