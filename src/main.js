@@ -894,9 +894,9 @@ const INTERIOR_LIFT    = 0.5   // 室内で sabちゃんを床から浮かせる
 const INTERIOR_SIT_DROP = INTERIOR_LIFT - (SAB_HOVER - BENCH_SIT_DROP)   // 室内のベンチに座ったとき低くする量（座面からの浮きが屋外と同じ 0.1m になるように）
 const SAB_HEIGHT       = 8.35 * SAB_SCALE
 const FP_EYE_H         = 1.5   // 主観モードの目の高さ (m)（屋外は地面から）
-// 主観モードで、移動速度がアンダンテのときに歩いている間、足取り（0.6 秒ごと）に合わせて、FP_BOB_TIME 秒かけてなめらかに目の高さを下げて戻す（settings.js の walkBump。いちばん下がるのは減速のいちばん遅い時）。幅は目の高さの FP_BOB（6% で 0.09m）
+// 主観モードで、移動速度がアンダンテのときに歩いている間、足取り（0.6 秒ごと）に合わせて、FP_BOB_TIME 秒かけてなめらかに目の高さを下げて戻す（settings.js の walkBump。いちばん下がるのは減速のいちばん遅い時）。幅は目の高さの FP_BOB（3% で 0.045m）
 //   歩き出し・止まりで急に動かないよう、歩いている度合いを FP_BOB_TAU 秒でなめらかにする。屋外・室内とも
-const FP_BOB     = 0.06
+const FP_BOB     = 0.03
 const FP_BOB_TAU = 0.15   // (s)
 const FP_BOB_TIME = 0.4   // (s)
 let fpBobK = 0
