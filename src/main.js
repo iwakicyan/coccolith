@@ -361,6 +361,7 @@ function handleTap(e) {
   let g
   tapUsed = true
   if (hitDoor(e)) useDoor()
+  else if (interior?.def.tap?.(rayFromPointer(e, _iconRay), e)) { /* 室内のもの（モデルルームのスイッチパネル） */ }
   else if ((g = hitGlowSpot(e))) openGlowSpot(g)
   else if ((g = hitCoinSpot(e)) && dropCoinAt(g)) { /* コインを入れた */ }
   else if (giveKanByTap(e)) { /* 缶をあげた */ }
@@ -370,7 +371,7 @@ function handleTap(e) {
   else tapUsed = false
 }
 canvas.addEventListener('pointermove', e => {
-  if (e.pointerType === 'mouse') canvas.style.cursor = hitDoor(e) || (coinCount > 0 && hitCoinSpot(e)) || hitLightIcon(e) || hitAwadama(e) || hitWater(e) ? 'pointer' : ''
+  if (e.pointerType === 'mouse') canvas.style.cursor = hitDoor(e) || interior?.def.hoverable?.(rayFromPointer(e, _iconRay)) || (coinCount > 0 && hitCoinSpot(e)) || hitLightIcon(e) || hitAwadama(e) || hitWater(e) ? 'pointer' : ''
 })
 
 // --- 3人称カメラ定数 -------------------------------------------
@@ -1040,6 +1041,7 @@ async function exitInterior(exitName) {
   updatePicArrows(null)
   showOccluders()
   scene.add(sabchan.group)
+  interior.def.onExit?.()
   interior = null
   applySabLightLevel()
   setFirstPerson(false)

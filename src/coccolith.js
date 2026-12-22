@@ -1278,8 +1278,8 @@ export function createCoccolith({ renderer = null } = {}) {
   // --- ランドマーク: モデルルーム showroom ×10（lat=15.4, lon=150.0 のあたりに、南北に 5 棟 × 2 列）------------
   //   外は外形の箱・黒い出入口・表札だけ（my-3d-parts/landmark/showroom.js の createShowroomExterior）。出入口に近づくと輪郭が光り、
   //   タップで室内へ（main.js の _doors、室内は src/interiors/showroom.js が 10 スタイルの部屋を作る。door の id は showroom-<スタイル>）
-  //   2 列は東西に並べ、どちらも出入口（ローカル +Z）を 2 列のあいだの通りへ向ける。lon の増える側の列が イ〜ホ、減る側の列が ヘ〜ヌ で、
-  //   どちらも南の端から北へ順に（折り返さない）。lon の減る側の列は 1 棟ぶん北へずらす。表札は外から見て出入口の右わき
+  //   2 列は東西に並べる。lon の増える側の列が イ〜ホ（出入口＝ローカル +Z を lon の増える向きへ、2.5 棟ぶん北へずらす）、
+  //   減る側の列が ヘ〜ヌ（出入口を 2 列のあいだへ、1 棟ぶん北へずらす）。どちらも南の端から北へ順に（折り返さない）。表札は外から見て出入口の右わき
   //   実寸（天井 2.8m）を SHOWROOM_SCALE 倍。倍率を変えるときは室内（src/interiors/showroom.js の SCALE）も合わせる
   {
     const SHOWROOM_SCALE = 2
@@ -1292,24 +1292,22 @@ export function createCoccolith({ renderer = null } = {}) {
     showrooms.name = 'モデルルーム（まとめ）'
     group.add(showrooms)
     const bodyMat = new THREE.MeshLambertMaterial({ color: 0xf1efe9 })   // 10 棟で 1 つ（まとめて描く）
-    const plateMat = new THREE.MeshLambertMaterial({ color: 0x5a4032 })   // 表札の枠も 10 棟で 1 つ
     const dDeg = THREE.MathUtils.radToDeg(1 / R_S)   // 1m ぶんの緯度
     const cosLat = Math.cos(THREE.MathUtils.degToRad(SR_LAT))
     const doors = []
     SHOWROOM_STYLES.forEach((st, i) => {
       const row = Math.floor(i / 5), k = i % 5
       const side = row === 0 ? 1 : -1   // 1 = lon の増える側の列
-      const lat = SR_LAT + (k - 2 + row) * SR_STEP * dDeg   // lon の減る側の列（row 1）は 1 棟ぶん北
+      const lat = SR_LAT + (k - 2 + (row === 0 ? 2.5 : 1)) * SR_STEP * dDeg   // lon の増える側の列は 2.5 棟ぶん、減る側の列は 1 棟ぶん北
       const lon = SR_LON + side * SR_ROW * dDeg / cosLat
       const wrapper = new THREE.Group()
       wrapper.scale.setScalar(SHOWROOM_SCALE)
       const house = createShowroomExterior({ name: SR_NAMES[i] })
       house.name = `モデルルーム ${SR_NAMES[i]}（${st.name}）`
       house.children[0].material = bodyMat
-      house.traverse(o => { if (o.isMesh && o.parent.name === '表札' && !o.material.map) o.material = plateMat })
       wrapper.add(house)
       placeOnSurface(showrooms, wrapper, lat, lon, R_S - 0.05)
-      house.rotation.y = headingTo(wrapper, lat, SR_LON)   // 出入口を真ん中の通りへ
+      house.rotation.y = headingTo(wrapper, lat, row === 0 ? lon + 1 : SR_LON)   // lon の増える側の列は lon の増える向き、減る側の列は真ん中の通りへ
       landmarkShadow(house, wrapper)
       // 出入口：光る輪郭は同じ形を 0.06 広げて出入口の板の後ろに、輪郭線は少し手前に
       const door = house.userData.door
@@ -1327,7 +1325,7 @@ export function createCoccolith({ renderer = null } = {}) {
       house.add(hit)
       colliders.push(hit)
     })
-    mergeStatic(showrooms, { keep: o => doors.includes(o) })   // 箱と表札の枠をまとめる（出入口と表札の文字は残す）
+    mergeStatic(showrooms, { keep: o => doors.includes(o) })   // 箱をまとめる（出入口と表札は残す）
   }
 
   // --- ランドマーク: 土手 dote 40坪（lat=-4.5, lon=-15.0 から南へ縦に3つといちばん北の東に1つ、lat=13.5, lon=-8.6 から北へ縦に8つ、lat=-25.0, lon=113.0 から北へ縦に4つ、lat=-24.0, lon=118.0 から北へ縦に3つ）、20坪（lat=21.0, lon=-5.0 から北へ縦に8つ、lat=-12.0, lon=0.0 から北へ2列 × 東へ4列）、一辺20m（lat=33.0, lon=-166.0）、一辺30m（lat=5.0, lon=-167.0）、一辺20m（lat=-5.0, lon=-104.0 と lat=-11.0, lon=-98.0） ------------
