@@ -18,6 +18,8 @@ import { createBridge01 } from '../my-3d-parts/landmark/bridge01.js'
 import { createCoinbox } from '../my-3d-parts/landmark/coinbox.js'
 import { createSShall } from '../my-3d-parts/landmark/sshall.js'
 import { createDote } from '../my-3d-parts/landmark/dote.js'
+import { createShowroom, createShowroomNameplate, SHOWROOM, SHOWROOM_STYLES } from '../my-3d-parts/landmark/showroom.js'
+import { kaguMaterial, kaguGlowMaterial } from '../my-3d-parts/parts/kagu.js'
 import { createLight01, createLight01Pole } from '../my-3d-parts/landmark/light01.js'
 import { createHoisun, createHoason } from '../my-3d-parts/landmark/hoisun.js'
 import { createGojunoto } from '../my-3d-parts/landmark/gojunoto.js'
@@ -1274,7 +1276,64 @@ export function createCoccolith({ renderer = null } = {}) {
   placeBridge(0.0, 124.0, { sink: 2 })          // 地面に 2m めり込ませる
   placeBridge(0.0, 16.7, { sink: 2 })           // lon 124 と同じく地面に 2m めり込ませる
 
-  // --- ランドマーク: 土手 dote 40坪（lat=-4.5, lon=-15.0 から南へ縦に3つといちばん北の東に1つ、lat=13.5, lon=-8.6 から北へ縦に8つ、lat=-25.0, lon=113.0 から北へ縦に4つ、lat=-24.0, lon=118.0 から北へ縦に3つ）、20坪（lat=21.0, lon=-5.0 から北へ縦に8つ、lat=-12.0, lon=0.0 から北へ2列 × 東へ4列）、一辺20m（lat=33.0, lon=-166.0）、一辺30m（lat=5.0, lon=-167.0）、一辺20m（lat=-5.0, lon=-104.0 と lat=-11.0, lon=-98.0、lat=6.0, lon=150.0 から北へ縦に5つ） ------------
+  // --- ランドマーク: モデルルーム showroom ×10（lat=15.4, lon=150.0 を真ん中に、南北に 5 棟 × 2 列）------------
+  //   my-3d-parts/landmark/showroom.js の 10 スタイルを 1 棟ずつ。外は壁と天井を全部出した箱で、出入口から中が見える（中には入れない）
+  //   2 列は東西に並べ、どちらも出入口（ローカル +Z）を 2 列のあいだの通りへ向ける。lon の増える側の列が イ〜ホ、減る側の列が ヘ〜ヌ で、
+  //   どちらも南の端から北へ順に（折り返さない）。表札は外から見て出入口の右わき
+  //   実寸（天井 2.8m）を SHOWROOM_SCALE 倍。色はマテリアルから頂点へ移して家具と同じマテリアルにそろえ、まとめて描く
+  {
+    const SHOWROOM_SCALE = 2
+    const SR_LAT = 15.4, SR_LON = 150.0
+    const SR_STEP = 16    // 同じ列の隣どうしの中心の間隔 (m)
+    const SR_ROW = 13     // 真ん中の通りから列の中心までの距離 (m)
+    const SR_NAMES = ['イ', 'ロ', 'ハ', 'ニ', 'ホ', 'ヘ', 'ト', 'チ', 'リ', 'ヌ']
+    const R_S = R_C + LAND_LIFT
+    const showrooms = new THREE.Group()
+    showrooms.name = 'モデルルーム（まとめ）'
+    group.add(showrooms)
+    // マテリアルの色（と、あれば頂点の色）を頂点の色へ焼き込み、家具のマテリアル（不透明・頂点の色）へそろえる。文字の板（透明・テクスチャ）は触らない
+    const _c = new THREE.Color()
+    const bakeColor = o => {
+      const m = o.material
+      if (!o.isMesh || m === kaguMaterial || m === kaguGlowMaterial || m.map || m.transparent) return
+      const g = o.geometry, n = g.attributes.position.count, old = g.attributes.color, col = new Float32Array(n * 3)
+      _c.copy(m.color)
+      for (let i = 0; i < n; i++) {
+        col[i * 3] = _c.r * (old ? old.getX(i) : 1); col[i * 3 + 1] = _c.g * (old ? old.getY(i) : 1); col[i * 3 + 2] = _c.b * (old ? old.getZ(i) : 1)
+      }
+      g.setAttribute('color', new THREE.BufferAttribute(col, 3))
+      if (g.attributes.uv) g.deleteAttribute('uv')
+      o.material = m.isMeshBasicMaterial ? kaguGlowMaterial : kaguMaterial
+    }
+    const dDeg = THREE.MathUtils.radToDeg(1 / R_S)   // 1m ぶんの緯度
+    const cosLat = Math.cos(THREE.MathUtils.degToRad(SR_LAT))
+    SHOWROOM_STYLES.forEach((st, i) => {
+      const row = Math.floor(i / 5), k = i % 5
+      const side = row === 0 ? 1 : -1   // 1 = lon の増える側の列
+      const lat = SR_LAT + (k - 2) * SR_STEP * dDeg
+      const lon = SR_LON + side * SR_ROW * dDeg / cosLat
+      const wrapper = new THREE.Group()
+      wrapper.scale.setScalar(SHOWROOM_SCALE)
+      const room = createShowroom({ style: st.id })
+      room.add(createShowroomNameplate(SR_NAMES[i]))
+      room.name = `モデルルーム ${SR_NAMES[i]}（${st.name}）`
+      wrapper.add(room)
+      placeOnSurface(showrooms, wrapper, lat, lon, R_S - 0.05)
+      room.rotation.y = headingTo(wrapper, lat, SR_LON)   // 出入口を真ん中の通りへ
+      room.traverse(bakeColor)
+      landmarkShadow(room.userData.shell, wrapper)
+      room.userData.kagu.traverse(o => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = false } })   // 中の家具は影を落とさない
+      // 当たり判定：建物の外形の箱（中には入れない）
+      const hit = new THREE.Object3D()
+      hit.name = 'モデルルームの当たり'
+      hit.userData.footprint = { halfW: SHOWROOM.O + SHOWROOM.T, halfD: SHOWROOM.O + SHOWROOM.T }
+      room.add(hit)
+      colliders.push(hit)
+    })
+    mergeStatic(showrooms)
+  }
+
+  // --- ランドマーク: 土手 dote 40坪（lat=-4.5, lon=-15.0 から南へ縦に3つといちばん北の東に1つ、lat=13.5, lon=-8.6 から北へ縦に8つ、lat=-25.0, lon=113.0 から北へ縦に4つ、lat=-24.0, lon=118.0 から北へ縦に3つ）、20坪（lat=21.0, lon=-5.0 から北へ縦に8つ、lat=-12.0, lon=0.0 から北へ2列 × 東へ4列）、一辺20m（lat=33.0, lon=-166.0）、一辺30m（lat=5.0, lon=-167.0）、一辺20m（lat=-5.0, lon=-104.0 と lat=-11.0, lon=-98.0） ------------
   // 実寸（天面の真ん中を結ぶ四角形の一辺約11.5m・高さ1.2m）。辺を南北・東西にそろえ、裾（y=0）どうしの間隔は DOTE_GAP
   // 上を歩いて越えられるよう地表と同じレイキャスト対象にする（当たり判定の矩形は付けない）
   {
@@ -1318,12 +1377,6 @@ export function createCoccolith({ renderer = null } = {}) {
     placeDote(createDote({ size: 20 }), -5.0, -104.0)
     // 一辺20m を lat=-11.0, lon=-98.0 に1つ
     placeDote(createDote({ size: 20 }), -11.0, -98.0)
-    // 一辺20m を lat=6.0, lon=150.0 から北へ縦に5つ（この列だけ間隔 5m）
-    {
-      const d = [...Array(5)].map(() => createDote({ size: 20 }))
-      const step20m = 2 * d[0].userData.footprint.halfW + 5
-      d.forEach((x, k) => placeDote(x, 6.0, 150.0, 0, k * step20m))
-    }
     // 20坪を lat=21.0, lon=-5.0 から北へ縦に8つ
     {
       const d20 = [...Array(8)].map(() => createDote({ tsubo: 20 }))
