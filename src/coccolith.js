@@ -1303,7 +1303,7 @@ export function createCoccolith({ renderer = null } = {}) {
       const lon = SR_LON + side * SR_ROW * dDeg / cosLat
       const wrapper = new THREE.Group()
       wrapper.scale.setScalar(SHOWROOM_SCALE)
-      const house = createShowroomExterior({ name: SR_NAMES[i] })
+      const house = createShowroomExterior({ name: SR_NAMES[i], curtain: st.wall })   // 出入口のカーテンは部屋の壁と同じ色
       house.name = `モデルルーム ${SR_NAMES[i]}（${st.name}）`
       house.children[0].material = bodyMat
       wrapper.add(house)
