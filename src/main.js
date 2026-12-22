@@ -2174,9 +2174,9 @@ const kabutomushiVoices = createCritterVoices(kabutomushis.bugs, sfx.kabutoCall)
 const sneakerVoices = createCritterVoices(sneakers.pairs.flatMap(p => p.feet), sfx.sneakerCall)
 // bluedog も同じように鳴く（ワンワンッ）
 const bluedogVoices = createCritterVoices(bluedogs.dogs, sfx.bluedogCall)
-// えびどりも同じように鳴く（フワフワッ）。海に浮いていて ground を持たないので、距離は星の半径で測る。海の上で見通しがいいので EBIDORI_HEAR (m) まで聞こえる
+// えびどりも同じように鳴く（フワフワッ）。海に浮いていて ground を持たないので、距離は星の半径で測る。海の上で見通しがいいので EBIDORI_HEAR (m) まで聞こえ、離れたときの下がり方もゆるやか（falloff 1）
 const EBIDORI_HEAR = 50
-const ebidoriVoices = createCritterVoices(ebidoris.floaters, sfx.ebidoriCall, { hear: EBIDORI_HEAR, distOf: (f, sabDir) => f.dir.angleTo(sabDir) * R_C })
+const ebidoriVoices = createCritterVoices(ebidoris.floaters, sfx.ebidoriCall, { hear: EBIDORI_HEAR, falloff: 1, distOf: (f, sabDir) => f.dir.angleTo(sabDir) * R_C })
 
 // 紙ヒコーキ（my-3d-parts/parts/kamihikouki.js の 3D モデル。kamihikouki.js）: 全長 3m、青・オレンジ・緑を高い帯に 40 機ずつ・低い帯に 20 機ずつ星じゅうの空に飛ばす（2〜3 m/s）
 //   機ごとに決めた標高を真ん中に、ゆったり上がり下がりしながら、ゆるく曲がって飛ぶ（地面は測らない）
@@ -2310,6 +2310,7 @@ const AOMI_HEAR = 50
 const _aomiPos = new THREE.Vector3()
 const aomiVoices = createCritterVoices(aominoumiushi.birds, sfx.aomiCall, {
   hear: AOMI_HEAR,
+  falloff: 1,   // 遠くでも聞こえるよう、離れたときの下がり方をゆるやかに
   distOf: b => _aomiPos.copy(b.pos).applyMatrix4(aominoumiushi.group.matrixWorld).distanceTo(sabchan.group.position),
 })
 
