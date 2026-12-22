@@ -18,8 +18,7 @@ import { createBridge01 } from '../my-3d-parts/landmark/bridge01.js'
 import { createCoinbox } from '../my-3d-parts/landmark/coinbox.js'
 import { createSShall } from '../my-3d-parts/landmark/sshall.js'
 import { createDote } from '../my-3d-parts/landmark/dote.js'
-import { createShowroom, createShowroomNameplate, SHOWROOM, SHOWROOM_STYLES } from '../my-3d-parts/landmark/showroom.js'
-import { kaguMaterial, kaguGlowMaterial } from '../my-3d-parts/parts/kagu.js'
+import { createShowroomExterior, showroomDoorPoints, SHOWROOM, SHOWROOM_STYLES } from '../my-3d-parts/landmark/showroom.js'
 import { createLight01, createLight01Pole } from '../my-3d-parts/landmark/light01.js'
 import { createHoisun, createHoason } from '../my-3d-parts/landmark/hoisun.js'
 import { createGojunoto } from '../my-3d-parts/landmark/gojunoto.js'
@@ -1276,11 +1275,12 @@ export function createCoccolith({ renderer = null } = {}) {
   placeBridge(0.0, 124.0, { sink: 2 })          // 地面に 2m めり込ませる
   placeBridge(0.0, 16.7, { sink: 2 })           // lon 124 と同じく地面に 2m めり込ませる
 
-  // --- ランドマーク: モデルルーム showroom ×10（lat=15.4, lon=150.0 を真ん中に、南北に 5 棟 × 2 列）------------
-  //   my-3d-parts/landmark/showroom.js の 10 スタイルを 1 棟ずつ。外は壁と天井を全部出した箱で、出入口から中が見える（中には入れない）
+  // --- ランドマーク: モデルルーム showroom ×10（lat=15.4, lon=150.0 のあたりに、南北に 5 棟 × 2 列）------------
+  //   外は外形の箱・黒い出入口・表札だけ（my-3d-parts/landmark/showroom.js の createShowroomExterior）。出入口に近づくと輪郭が光り、
+  //   タップで室内へ（main.js の _doors、室内は src/interiors/showroom.js が 10 スタイルの部屋を作る。door の id は showroom-<スタイル>）
   //   2 列は東西に並べ、どちらも出入口（ローカル +Z）を 2 列のあいだの通りへ向ける。lon の増える側の列が イ〜ホ、減る側の列が ヘ〜ヌ で、
-  //   どちらも南の端から北へ順に（折り返さない）。表札は外から見て出入口の右わき
-  //   実寸（天井 2.8m）を SHOWROOM_SCALE 倍。色はマテリアルから頂点へ移して家具と同じマテリアルにそろえ、まとめて描く
+  //   どちらも南の端から北へ順に（折り返さない）。lon の減る側の列は 1 棟ぶん北へずらす。表札は外から見て出入口の右わき
+  //   実寸（天井 2.8m）を SHOWROOM_SCALE 倍。倍率を変えるときは室内（src/interiors/showroom.js の SCALE）も合わせる
   {
     const SHOWROOM_SCALE = 2
     const SR_LAT = 15.4, SR_LON = 150.0
@@ -1291,46 +1291,43 @@ export function createCoccolith({ renderer = null } = {}) {
     const showrooms = new THREE.Group()
     showrooms.name = 'モデルルーム（まとめ）'
     group.add(showrooms)
-    // マテリアルの色（と、あれば頂点の色）を頂点の色へ焼き込み、家具のマテリアル（不透明・頂点の色）へそろえる。文字の板（透明・テクスチャ）は触らない
-    const _c = new THREE.Color()
-    const bakeColor = o => {
-      const m = o.material
-      if (!o.isMesh || m === kaguMaterial || m === kaguGlowMaterial || m.map || m.transparent) return
-      const g = o.geometry, n = g.attributes.position.count, old = g.attributes.color, col = new Float32Array(n * 3)
-      _c.copy(m.color)
-      for (let i = 0; i < n; i++) {
-        col[i * 3] = _c.r * (old ? old.getX(i) : 1); col[i * 3 + 1] = _c.g * (old ? old.getY(i) : 1); col[i * 3 + 2] = _c.b * (old ? old.getZ(i) : 1)
-      }
-      g.setAttribute('color', new THREE.BufferAttribute(col, 3))
-      if (g.attributes.uv) g.deleteAttribute('uv')
-      o.material = m.isMeshBasicMaterial ? kaguGlowMaterial : kaguMaterial
-    }
+    const bodyMat = new THREE.MeshLambertMaterial({ color: 0xf1efe9 })   // 10 棟で 1 つ（まとめて描く）
+    const plateMat = new THREE.MeshLambertMaterial({ color: 0x5a4032 })   // 表札の枠も 10 棟で 1 つ
     const dDeg = THREE.MathUtils.radToDeg(1 / R_S)   // 1m ぶんの緯度
     const cosLat = Math.cos(THREE.MathUtils.degToRad(SR_LAT))
+    const doors = []
     SHOWROOM_STYLES.forEach((st, i) => {
       const row = Math.floor(i / 5), k = i % 5
       const side = row === 0 ? 1 : -1   // 1 = lon の増える側の列
-      const lat = SR_LAT + (k - 2) * SR_STEP * dDeg
+      const lat = SR_LAT + (k - 2 + row) * SR_STEP * dDeg   // lon の減る側の列（row 1）は 1 棟ぶん北
       const lon = SR_LON + side * SR_ROW * dDeg / cosLat
       const wrapper = new THREE.Group()
       wrapper.scale.setScalar(SHOWROOM_SCALE)
-      const room = createShowroom({ style: st.id })
-      room.add(createShowroomNameplate(SR_NAMES[i]))
-      room.name = `モデルルーム ${SR_NAMES[i]}（${st.name}）`
-      wrapper.add(room)
+      const house = createShowroomExterior({ name: SR_NAMES[i] })
+      house.name = `モデルルーム ${SR_NAMES[i]}（${st.name}）`
+      house.children[0].material = bodyMat
+      house.traverse(o => { if (o.isMesh && o.parent.name === '表札' && !o.material.map) o.material = plateMat })
+      wrapper.add(house)
       placeOnSurface(showrooms, wrapper, lat, lon, R_S - 0.05)
-      room.rotation.y = headingTo(wrapper, lat, SR_LON)   // 出入口を真ん中の通りへ
-      room.traverse(bakeColor)
-      landmarkShadow(room.userData.shell, wrapper)
-      room.userData.kagu.traverse(o => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = false } })   // 中の家具は影を落とさない
-      // 当たり判定：建物の外形の箱（中には入れない）
+      house.rotation.y = headingTo(wrapper, lat, SR_LON)   // 出入口を真ん中の通りへ
+      landmarkShadow(house, wrapper)
+      // 出入口：光る輪郭は同じ形を 0.06 広げて出入口の板の後ろに、輪郭線は少し手前に
+      const door = house.userData.door
+      const halo = new THREE.ShapeGeometry(new THREE.Shape(showroomDoorPoints(0.06)))
+      halo.translate(0, 0, -0.005)
+      const outline = showroomDoorPoints(0).map(p => new THREE.Vector3(p.x, p.y, 0.005))
+      outline.push(outline[0].clone())
+      addShapeDoorGlow(door, { haloGeo: halo, outline })
+      doors.push(door)
+      // 当たり判定：外形の箱（footprint）。出入口は箱の +Z の面
       const hit = new THREE.Object3D()
       hit.name = 'モデルルームの当たり'
-      hit.userData.footprint = { halfW: SHOWROOM.O + SHOWROOM.T, halfD: SHOWROOM.O + SHOWROOM.T }
-      room.add(hit)
+      hit.userData.footprint = house.userData.footprint
+      hit.userData.door = { id: `showroom-${st.id}`, mesh: door, local: new THREE.Vector3(SHOWROOM.DOOR.x, 0, house.userData.footprint.halfD), outward: new THREE.Vector3(0, 0, 1) }
+      house.add(hit)
       colliders.push(hit)
     })
-    mergeStatic(showrooms)
+    mergeStatic(showrooms, { keep: o => doors.includes(o) })   // 箱と表札の枠をまとめる（出入口と表札の文字は残す）
   }
 
   // --- ランドマーク: 土手 dote 40坪（lat=-4.5, lon=-15.0 から南へ縦に3つといちばん北の東に1つ、lat=13.5, lon=-8.6 から北へ縦に8つ、lat=-25.0, lon=113.0 から北へ縦に4つ、lat=-24.0, lon=118.0 から北へ縦に3つ）、20坪（lat=21.0, lon=-5.0 から北へ縦に8つ、lat=-12.0, lon=0.0 から北へ2列 × 東へ4列）、一辺20m（lat=33.0, lon=-166.0）、一辺30m（lat=5.0, lon=-167.0）、一辺20m（lat=-5.0, lon=-104.0 と lat=-11.0, lon=-98.0） ------------

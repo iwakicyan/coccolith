@@ -67,6 +67,7 @@ import { KAN } from '../my-3d-parts/parts/kan.js'
 import { rasenFloor, RASEN } from '../my-3d-parts/landmark/rasen.js'
 import { PLANK_POST_INSET } from './rasenPair.js'
 import { addBoardNotes, openBoardNotes, isBoardNotesOpen, noteCoinTarget } from './boardNotes.js'
+import { SHOWROOM_STYLES } from '../my-3d-parts/landmark/showroom.js'
 import { createWanderRocks } from './wanderRocks.js'
 
 // ============================================================
@@ -872,6 +873,8 @@ const INTERIORS = {
   sshall: () => import('./interiors/sshall.js').then(m => m.createSShallInterior()),
   babel: () => import('./interiors/babel.js').then(m => m.createBabelInterior()),
   tou: () => import('./interiors/tou.js').then(m => m.createTouInterior()),
+  // モデルルーム 10 棟（door の id は showroom-<スタイル>。src/interiors/showroom.js がスタイルの部屋を作る）
+  ...Object.fromEntries(SHOWROOM_STYLES.map(st => [`showroom-${st.id}`, () => import('./interiors/showroom.js').then(m => m.createShowroomInterior(st.id))])),
 }
 // 室内の明るさ（建物ごとのモジュールで決めた光の強さに掛ける）。明るい壁の上でも HUD の白い字が読めるよう少し落とす
 // 絵・窓の外（MeshBasicMaterial）は光を受けないので、明るさはそのまま
