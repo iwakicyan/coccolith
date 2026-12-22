@@ -6,7 +6,7 @@ import { addShapeDoorGlow } from '../doorGlow.js'
 //  モデルルーム 室内（my-3d-parts の landmark/showroom.js。外観は coccolith で 2 倍の箱として置いている）
 //  createShowroom でスタイルの部屋（床・壁・天井・家具・スイッチパネル）をそのまま作り、SCALE 倍して置く
 //  座標: 部屋と同じ向き（原点 = 床の真ん中、+z が出入口の側）、y=0 が床。寸法は部屋 × SCALE (m)
-//  当たり判定は壁（外形に沿った 8 枚。出入口も閉じた扉として壁扱い）と、床に置いた背の高さのある家具の外形の箱
+//  当たり判定は壁（外形に沿った 8 枚。出入口も閉じた扉として壁扱い）と、床に置いた背の高さのある家具の外形の箱（片付けで消えるものは除く）
 //  出入口の内側の黒い面に近づくと輪郭が光り、タップで外へ出る
 //  スイッチパネル（出入口の右わき）はタップで使える（main.js が def.tap に画面のタップの光線を渡す）：
 //    WALL / FLOOR は押した所に色を選ぶパネルを出す、WARM / BRIGHT は光の色・明るさを 5 段で、TIDY は散らかったものを隠す
@@ -73,8 +73,9 @@ export function createShowroomInterior(style) {
   const bb = new THREE.Box3()
   for (const m of kagu.children) {
     const mount = m.userData.mount
-    if (!m.isMesh || m.userData.wall || mount === 'ceil' || mount === 'flat' || mount === 'wall') continue
-    bb.setFromObject(m)
+    if (!m.isMesh || m.userData.wall || m.userData.mess || mount === 'ceil' || mount === 'flat' || mount === 'wall') continue   // 片付けで消えるもの（mess）は通り抜けられる
+    m.geometry.computeBoundingBox()
+    bb.copy(m.geometry.boundingBox).applyMatrix4(m.matrixWorld)   // 本体だけ（子の、片付けで消える干した服などは入れない）
     if (bb.max.y < LOW * SCALE) continue
     if (bb.max.x - bb.min.x < SMALL * SCALE && bb.max.z - bb.min.z < SMALL * SCALE) continue
     boxes.push([bb.min.x, bb.max.x, bb.min.z, bb.max.z, 0, bb.max.y])
