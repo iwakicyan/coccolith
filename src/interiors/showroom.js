@@ -160,6 +160,16 @@ export function createShowroomInterior(style) {
   sync()
 
   const doorX = DOOR.x * SCALE, doorZ = O * SCALE
+  // カメラが出入口の壁より外（入った直後の後ろからの視点など）にいるあいだは、その壁と出入口・スイッチパネルを描かない
+  //   壁は出入口の穴があるので、カメラと sabちゃんを結ぶ線が穴を抜けると main.js の「間に入った壁を隠す」では隠れない
+  const frontWall = solids.find(o => o.userData.wall === 'front')
+  let frontHidden = false
+  scene.onBeforeRender = (renderer, sc, camera) => {
+    const out = camera.position.z > doorZ
+    if (out) { frontWall.visible = false; frontHidden = true }
+    else if (frontHidden) { frontWall.visible = true; frontHidden = false }   // 自分で隠したときだけ戻す（ほかは main.js が戻す）
+    exitDoor.visible = panel.visible = !out
+  }
   return {
     tap,
     hoverable: ray => !!panelHit(ray),
