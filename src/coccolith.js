@@ -1202,7 +1202,8 @@ export function createCoccolith({ renderer = null } = {}) {
   mergeStatic(mujins)
   for (const anchor of neusagiAnchors) anchor.add(createWallSprite(NEUSAGI, NEUSAGI_H))
 
-  // --- ランドマーク: SShall (lat=27.0, lon=161.0) ------------
+  // --- ランドマーク: SShall (lat=27.0, lon=161.875) ------------
+  // lon=161.0 から lon が増える側へ 5m ずらした（緯度 27° で 1° ≒ 5.7m）
   // 2倍で高さ約15m（塔の円錐屋根の先）。原点は塔の中心。正面（扉のある側・ローカル +Z）を西（経度-方向）へ向ける
   // 倍率を変えるときは室内（src/interiors/sshall.js の SCALE）も合わせる
   // 当たり判定は棟2つと塔の矩形3つ（userData.colliders）
@@ -1211,8 +1212,8 @@ export function createCoccolith({ renderer = null } = {}) {
   sshallWrapper.add(sshall)
   sshallWrapper.scale.setScalar(2)
   const SSHALL_SINK = 1.0   // 地面にめり込ませる量 (m)
-  placeOnSurface(group, sshallWrapper, 27.0, 161.0, R_C + LAND_LIFT - SSHALL_SINK)
-  sshall.rotation.y = headingTo(sshallWrapper, 27.0, 160.0)
+  placeOnSurface(group, sshallWrapper, 27.0, 161.875, R_C + LAND_LIFT - SSHALL_SINK)
+  sshall.rotation.y = headingTo(sshallWrapper, 27.0, 160.875)   // 向きはずらす前と同じ（同じだけずらした所を向く）
   colliders.push(...sshall.userData.colliders)
   // 扉: 近づくと輪郭が光り、タップで室内へ（main.js の _doors、室内は src/interiors/sshall.js）。正面の棟の当たり判定に付ける
   {
