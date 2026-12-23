@@ -2188,8 +2188,11 @@ const kamihikoukis = createKamihikoukiFlyers({
 })
 
 // 蝶々（my-3d-parts/parts/chou.js の平らな五角形 6 枚。chouFlight.js）: 幅 1.2m を 5 色 20 匹ずつ（黒・白・黄・水色・ピンク）、星じゅうの低い所（標高 5〜7m・陸の上 2〜4m）をひらひら飛ばす
+//   花壇（柵 saku_1 の囲い。lat=-5.6, lon=100.0、約42m × 31m）の上には、いつも 2 匹（CHOU_FLIGHT.GARDEN）が真ん中から CHOU_GARDEN_R (m) の内側を飛んでいる
 //   数・速さ・高さ・色は chouFlight.js の CHOU_FLIGHT、羽ばたきは chou.js の CHOU_FLAP
-const chous = createChouFlyers({ scene, seaLevel: R_OCEAN })
+const CHOU_GARDEN_R = 12
+const _chouGardenDir = dirOf(-5.6, 100.0)
+const chous = createChouFlyers({ scene, seaLevel: R_OCEAN, gardens: [{ dir: _chouGardenDir, ground: groundAt(_chouGardenDir), radius: CHOU_GARDEN_R }] })
 
 // 光の粒のヤナギ（yanagi.js）: クラゲの触手と同じ作りの、光の粒のヤナギ。sabちゃんが通るとすだれがよける
 //   YANAGI_ROWS の列ごとに、点を順に大円で結んだ線の上へ、始点から YANAGI_GAP (m) ごとに植える
