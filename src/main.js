@@ -6,7 +6,8 @@ import { shotMode, startInOverview, applyStartPose, startWithLight, shotFrameRen
 import { vJoy, initJoysticks } from './joystick.js'
 import { createCompass, createVethIndicator } from './hud.js'
 import { initFullscreenButton } from './fullscreen.js'
-import { initSettings, showSettingsFor, handleInvert, invSign, moveSpeed, walkK, walkBump, isAndante, outdoorView } from './settings.js'
+import { initSettings, showSettingsFor, handleInvert, invSign, moveSpeed, walkK, walkBump, isAndante, outdoorView, avatar, syncAvatar } from './settings.js'
+import { createSorenAvatar } from './sorenAvatar.js'
 import { initHelp } from './help.js'
 import { takeGyroDelta } from './gyro.js'
 import { initVisitCounter } from './visitCounter.js'
@@ -294,6 +295,46 @@ sabBeam.visible = false
 _sabHeadGroup?.add(sabBeam)
 
 const SAB_BEAM_OPACITY = sabBeam.material.opacity
+
+// --- アバター（設定パネルで選ぶ。settings.js の avatar）---------------
+// sabchan.group は位置・向きの親としてどのアバターでも使い、見た目だけを入れ替える（カメラ・当たり判定・ライトの光は同じ）
+// Soren（sorenAvatar.js）は選んだときに初めて読み込む。用意ができるまでは sabちゃんのまま
+const _sabMeshes = []   // sabちゃんの見た目（光の筋は別に点け消しする）
+sabchan.group.traverse(o => { if ((o.isMesh || o.isLine) && o !== sabBeam) _sabMeshes.push(o) })
+let soren = null         // 読み込んだ Soren
+let sorenOn = false      // いま Soren で見せているか
+let sorenLoading = null
+const held = { flower: null, kan: null }   // 持っているもの。それぞれ { obj, dispose }（hold・placeHeld）。主観で開くと起動の途中で showAvatar が読むので、ここで宣言する
+// 選んだアバターに切り替える（設定のボタンと、起動のとき）。用意できたら解決する
+async function setAvatar() {
+  if (avatar.id === 'soren' && !soren) {
+    try {
+      soren = await (sorenLoading ??= createSorenAvatar({ parent: sabchan.group, parentScale: SAB_SCALE })
+        .then(async a => {
+          await renderer.compileAsync(a.group, camera, interior ? interior.def.scene : scene).catch(() => {})   // 出した瞬間に止まらないように
+          return a
+        }))
+    } catch (err) {
+      console.error('Soren を読み込めませんでした', err)
+      sorenLoading = null
+      avatar.id = 'sab'
+      syncAvatar()
+    }
+  }
+  const on = avatar.id === 'soren' && !!soren
+  if (on === sorenOn) return
+  sorenOn = on
+  soren.reset()
+  for (const kind in held) if (held[kind]) placeHeld(kind)
+  showAvatar()
+}
+// 今のアバターと持ちものだけを見せる（主観で体を隠しているときはどれも隠す）
+function showAvatar() {
+  for (const m of _sabMeshes) m.visible = !sabHidden && !sorenOn
+  if (soren) for (const m of soren.meshes) m.visible = !sabHidden && sorenOn
+  for (const kind in held) held[kind]?.obj.traverse(o => { if (o.isMesh || o.isLine) o.visible = !sabHidden })   // 缶は updateHeldInView で見せる
+  sabBeam.visible = sabLightOn && !sabHidden
+}
 let sabLightOn = false
 // ライトの強さと光の筋の濃さを ON/OFF・屋内外に合わせる
 function applySabLightLevel() {
@@ -321,6 +362,7 @@ const _iconRay = new THREE.Raycaster()
 function hitLightIcon(e) {
   if (!_sabHeadGroup || sabHidden) return false   // 主観中は sabちゃんが見えないので押せない
   rayFromPointer(e, _iconRay)
+  if (sorenOn) return soren.hitHead(_iconRay.ray)
   return _iconRay.intersectObject(_sabHeadGroup, true).some(h => h.object !== sabBeam)
 }
 // 光っているドアのタップ → 出入り、sabちゃんの頭のタップ → ライト
@@ -520,7 +562,8 @@ const _benches = benchSeats.map(seat => {
   const dir = new THREE.Vector3().setFromMatrixPosition(mat).normalize()   // 真ん中の向き（星の中心から）
   const front = new THREE.Vector3(0, 0, 1).transformDirection(mat)          // 正面
   front.addScaledVector(dir, -front.dot(dir)).normalize()
-  return { inv: mat.clone().invert(), dir, front, half: seat.userData.half }
+  const depth = seat.userData.half.d * new THREE.Vector3().setFromMatrixScale(mat).z   // 奥行きの半分 (m)
+  return { inv: mat.clone().invert(), dir, front, depth, half: seat.userData.half }
 })
 const _benchNear = Math.cos(10 / (R_C + LAND_LIFT))   // ベンチから 10m 以内だけ測る
 const _benchP = new THREE.Vector3()
@@ -542,6 +585,12 @@ function benchGround(dir) {
   if (_groundHits.length === 0) return null
   benchOn = near
   return _groundHits[0].point.length()
+}
+// 座るときに Soren へ渡すベンチ（height: 地面から座面 top までの高さ (m)。地面はベンチごとに 1 回だけ測る）
+function benchSeat(top) {
+  benchOn.ground ??= groundAt(benchOn.dir)
+  benchOn.height = top - benchOn.ground
+  return benchOn
 }
 const _benchSnapCos = Math.cos(BENCH_SNAP_DIST / (R_C + LAND_LIFT))
 // スポーン地点（北極点。hokkyoku の前の 6 角形の台の真ん中）にも、ベンチと同じように吸い付く（低くはならない）
@@ -997,8 +1046,7 @@ function updateSabHidden() {
   sabHidden = hide
   outFpPitch = 0
   document.getElementById('fp-frame')?.classList.toggle('show', hide)   // 主観のときだけ上下に黒へ溶けるフレームを出す
-  sabchan.group.traverse(o => { if (o.isMesh || o.isLine) o.visible = !hide })
-  sabBeam.visible = sabLightOn && !hide
+  showAvatar()
 }
 function setFirstPerson(on) {
   firstPerson = on
@@ -1300,6 +1348,7 @@ initHelp(document.getElementById('help-btn'), document.getElementById('help'))
 initSettings(document.getElementById('settings-btn'), document.getElementById('settings'), {
   onOutdoorView: updateTabBtn,
   indoorFp: () => firstPerson,
+  onAvatar: setAvatar,
   onIndoorView: fp => { if (interior && !transitioning) setFirstPerson(fp) },   // 俯瞰ボタン（Tab）と同じ切り替え
 })
 onLangChange(updateTabBtnLabel)
@@ -1431,35 +1480,42 @@ function fadeCut(fn) {
 }
 // sabちゃんが持つもの。花と缶を 1 つずつ一緒に持てる（花は右、缶は左）。同じ種類を新しく持つと前のものは捨てる
 // 位置は sabちゃんのローカル（+z が前、+y が上、単位は sabchan.group の拡大前。前が +z なので、後ろから見て右が -x・左が +x）
-const held = { flower: null, kan: null }   // それぞれ { obj, dispose }
 function hold(kind, obj, dispose) {
   const prev = held[kind]
-  if (prev) { sabchan.group.remove(prev.obj); prev.dispose() }
-  obj.traverse(o => { if (o.isMesh) o.visible = !sabHidden })   // 主観で体を隠しているときは一緒に隠す（缶は updateHeldInView で見せる）
-  sabchan.group.add(obj)
+  if (prev) { prev.obj.removeFromParent(); prev.dispose() }
   held[kind] = { obj, dispose }
+  placeHeld(kind)
+  obj.traverse(o => { if (o.isMesh) o.visible = !sabHidden })   // 主観で体を隠しているときは一緒に隠す（缶は updateHeldInView で見せる）
+}
+// 持つ位置と向き（size: 大きさ (m。モデルの 1 単位あたり)）。sabちゃんは体のローカル、Soren は手から測って (m)
+//   花: 台の上と同じ大きさ。sabちゃんは襟（半径 3.75）の前の右に根元を付け、少し外へ傾ける
+//   缶: 自販機の取り出し口から取ったもの。sabちゃんは襟の輪の左寄りのやや上に立てる（後ろからの視点でも少し見える）。位置は底面の真ん中
+const KAN_HEIGHT = 0.36   // 持っている缶の高さ (m。自販機の大きさによらない)
+const HOLD = {
+  flower: { size: () => flowerStand.size,      sab: { pos: [-1.3, -4.4, 3.5], rot: [0.2, 0, 0.2] },  soren: { hand: '右', pos: [0, -0.06, 0.03], rot: [0.25, 0, 0.15] } },
+  kan:    { size: () => KAN_HEIGHT / KAN.H,    sab: { pos: [4.4, -1.4, 1.6], rot: [0.1, 0, -0.2] },  soren: { hand: '左', pos: [0.05, -0.15, 0.13], rot: [0.05, 0, -0.1] } },
+}
+// 今のアバターの持つ所へ付ける
+function placeHeld(kind) {
+  const h = HOLD[kind], k = held[kind].obj, p = sorenOn ? h.soren : h.sab
+  const parent = sorenOn ? soren.hands[p.hand] : sabchan.group
+  const unit = sorenOn ? soren.scale : SAB_SCALE   // 付ける先の 1 単位が何 m か
+  parent.add(k)
+  k.scale.setScalar(h.size() / unit)
+  k.position.fromArray(p.pos)
+  if (sorenOn) k.position.divideScalar(unit)
+  k.rotation.fromArray(p.rot)
+  k.userData.holdPose = { position: k.position.clone(), quaternion: k.quaternion.clone(), scale: k.scale.clone() }
+  k.userData.worldScale = h.size()
+  k.userData.inView = false
 }
 flowerStand.onTake = () => {
   const f = flowerStand.take()
   if (!f) return
-  // 体の前の右寄りで、少し外へ傾けて持つ
-  f.scale.setScalar(flowerStand.size / sabchan.group.scale.x)   // 台の上と同じ大きさ
-  f.position.set(-1.3, -4.4, 3.5)   // 襟（半径 3.75）の前の右に根元を付ける
-  f.rotation.set(0.2, 0, 0.2)
   hold('flower', f, () => f.children[1].geometry.dispose())
   sfx.kanTake()   // 缶を取ったときと同じコトッ
 }
-// 自販機の取り出し口から取った缶を、襟の輪の左寄りのやや上に立てて持つ（後ろからの視点でも少し見える）
-const KAN_HOLD = { pos: [4.4, -1.4, 1.6], rot: [0.1, 0, -0.2], height: 0.36 }   // 缶の底面の真ん中の位置と向き（sabちゃんのローカル）・缶の高さ (m。自販機の大きさによらない)
-function holdKan(k) {
-  k.scale.setScalar(KAN_HOLD.height / KAN.H / sabchan.group.scale.x)
-  k.position.fromArray(KAN_HOLD.pos)
-  k.rotation.fromArray(KAN_HOLD.rot)
-  k.userData.holdPose = { position: k.position.clone(), quaternion: k.quaternion.clone(), scale: k.scale.clone() }
-  k.userData.worldScale = k.scale.x * sabchan.group.scale.x
-  k.userData.inView = false
-  hold('kan', k, () => k.traverse(o => { if (o.isMesh) { o.geometry.dispose(); if (!o.material.map) o.material.dispose() } }))
-}
+const holdKan = k => hold('kan', k, () => k.traverse(o => { if (o.isMesh) { o.geometry.dispose(); if (!o.material.map) o.material.dispose() } }))
 
 // 主観で sabちゃんの体を隠しているときは、持っている缶だけ見せて、画面の左下に見切れるように置く（毎フレーム、描く直前にカメラから置き直す）
 // KAN_VIEW: カメラからの距離 (m) と、缶の真ん中の位置（画面の半幅・半高さに対する割合。左下が -）、向き
@@ -1486,8 +1542,8 @@ function updateHeldInView() {
   // 缶の原点は底面の真ん中なので、真ん中が狙った所に来るよう缶の軸に沿って半分下げる
   _kvPos.set(KAN_VIEW.x * halfW, KAN_VIEW.y * halfH, -KAN_VIEW.depth).addScaledVector(_kvUp, -KAN.H * ws / 2)
   _kvOff.compose(_kvPos, _kvQ, _kvS.setScalar(ws))
-  sabchan.group.updateMatrixWorld()
-  _kvInv.copy(sabchan.group.matrixWorld).invert().multiply(camera.matrixWorld).multiply(_kvOff)
+  k.parent.updateWorldMatrix(true, false)
+  _kvInv.copy(k.parent.matrixWorld).invert().multiply(camera.matrixWorld).multiply(_kvOff)
   _kvInv.decompose(k.position, k.quaternion, k.scale)
 }
 
@@ -1646,6 +1702,7 @@ function animateSabParts(now) {
 // --- 室内: 平らな床の上を移動、壁・段差は室内モジュールの判定に従う ---
 const _iRight = new THREE.Vector3()
 const _iSab   = new THREE.Vector3()
+const _seatFront = new THREE.Vector3()
 const _iCam   = new THREE.Vector3()
 const _iLook  = new THREE.Vector3()
 const _iDir   = new THREE.Vector3()
@@ -1784,6 +1841,7 @@ function updateInterior(dt, now, joyYaw, joyPitch, gyroD) {
     const sitting = !iMoving && !!def.seatAt(iPos.x, iPos.z)
     benchSit += ((sitting ? 1 : 0) - benchSit) * (1 - Math.exp(-dt / BENCH_SIT_TAU))
   } else benchSit = 0
+  const iSeat = !iMoving && def.seats ? def.seatAt(iPos.x, iPos.z) : null
   def.resolve(iPos, INTERIOR_BODY_R, SAB_HEIGHT)
   iPos.y = def.floorAt(iPos.x, iPos.z, iPos.y)
 
@@ -1799,6 +1857,14 @@ function updateInterior(dt, now, joyYaw, joyPitch, gyroD) {
   _iSab.copy(iPos).setY(iPos.y + SAB_FOOT_OFFSET + INTERIOR_LIFT - INTERIOR_SIT_DROP * benchSit)   // ベンチに吸い付いている間は低く
   sabchan.group.position.copy(_iSab).setY(_iSab.y + Math.sin(now * 0.00035) * 0.1 * (1 - 0.5 * benchSit))   // ベンチに吸い付いている間は上下を小さく
   animateSabParts(now)
+  if (sorenOn) {
+    _seatFront.set(0, 0, 0)
+    if (iSeat) _seatFront.set(Math.sin(iSeat.rotY), 0, Math.cos(iSeat.rotY))
+    soren.update(dt, {
+      ground: iPos.y - sabchan.group.position.y, x: -lrIn, z: fbIn, speed: step / Math.max(dt, 1e-4),
+      seat: iSeat ? { front: _seatFront, depth: iSeat.hd, height: iPos.y - def.floorAt(iSeat.x + _seatFront.x * 2, iSeat.z + _seatFront.z * 2, iPos.y) } : null, canLie: !picFocus && !picMove, fp: sabHidden,   // 主観で絵を見ている間は寝ない
+    })
+  }
 
   // 主観モード: sabちゃんの位置、床から FP_EYE_H の高さから前を見る
   if (firstPerson) {
@@ -1806,6 +1872,7 @@ function updateInterior(dt, now, joyYaw, joyPitch, gyroD) {
     _iDir.copy(iFwd).multiplyScalar(Math.cos(fpPitch)).addScaledVector(_iUp, Math.sin(fpPitch)).add(camera.position)
     camera.up.copy(_iUp)
     camera.lookAt(_iDir)
+    if (sorenOn) soren.lieView(camera)
     updatePicArrows(picFocus)
     return
   }
@@ -1930,7 +1997,7 @@ let sabMoveIn = 0   // 屋外で前後・左右に動かしている強さ（0�
 function giveKan(group, walker) {
   if (!held.kan) return false
   group.follow(walker)
-  sabchan.group.remove(held.kan.obj)
+  held.kan.obj.removeFromParent()
   held.kan.dispose()
   held.kan = null
   sfx.kanGive()
@@ -2606,6 +2673,7 @@ function animate() {
       sf.normalize()
       sabchan.group.setRotationFromMatrix(_rotM.makeBasis(_ovR.crossVectors(hn, sf), hn, sf))
       sabchan.group.position.copy(hn).multiplyScalar(hp.length() + SAB_FOOT_OFFSET)
+      if (sorenOn) soren.update(dt, { ground: -SAB_FOOT_OFFSET })
     }
   } else {
     // --- 通常モード: sabちゃん追従3人称 ---
@@ -2665,7 +2733,7 @@ function animate() {
     sabchan.group.setRotationFromMatrix(_rotM.makeBasis(_sabRight.crossVectors(pDir, _camFwd), pDir, _camFwd))
     // 2分に1回、1秒かけてy軸360°スピン
     const spinPhase = (now / 1000) % 120
-    if (spinPhase < 1.0) {
+    if (spinPhase < 1.0 && !sorenOn) {   // Soren は回らない
       _spinQuat.setFromAxisAngle(_spinAxis, spinPhase * Math.PI * 2)
       sabchan.group.quaternion.multiply(_spinQuat)
     }
@@ -2685,6 +2753,16 @@ function animate() {
     updateLampLight(sabPos)
 
     animateSabParts(now)
+    if (sorenOn) {
+      // 動いている向きと速さは操作から（ボートを漕いでいる間は立ったまま）
+      const step = funeRiding || dt <= 0 ? 0 : da * R_C / dt
+      const vx = -THREE.MathUtils.clamp(lrIn, -1, 1) * step, vz = THREE.MathUtils.clamp(fbIn, -1, 1) * step + (step ? swAdv / dt : 0)
+      soren.update(dt, {
+        ground: groundH - 1 - sabchan.group.position.length(), x: vx, z: vz, speed: 1, turn: -rasenCamYaw,
+        seat: benchOn && sabMoveIn === 0 ? benchSeat(groundH - 1) : null,
+        canLie: !funeRiding && !rideUnder && !rasenOn && !plankOn, fp: sabHidden,
+      })
+    }
 
     if (outdoorView.fp) {
       // --- 主観カメラ: 足元の地面から FP_EYE_H の高さから前を見る ---
@@ -2692,6 +2770,7 @@ function animate() {
       _lookTarget.copy(_camFwd).multiplyScalar(Math.cos(outFpPitch)).addScaledVector(pDir, Math.sin(outFpPitch)).add(camera.position)
       camera.up.copy(pDir)
       camera.lookAt(_lookTarget)
+      if (sorenOn) soren.lieView(camera)
     } else {
       // --- 3人称カメラ ---
       // pitch を仰角オフセットとして使用（上限・下限クランプ）
@@ -2770,7 +2849,7 @@ function animate() {
     if (!hudReady) { coinBoxEl.classList.add('ready'); hudReady = true }
   }
 
-  sfx.setMoving(!interior && !overviewMode && !outdoorView.fp && !transitioning && !viewCut ? sabMoveIn : 0)
+  sfx.setMoving(!interior && !overviewMode && !outdoorView.fp && !transitioning && !viewCut && !sorenOn ? sabMoveIn : 0)   // 浮いて進む音なので、歩く Soren では鳴らさない
   sabMoveIn = 0
   if (!interior && (ambT -= dt) <= 0) { ambT = AMB_SAMPLE_T; ambWave = measureWaveNear() }
   // 水中かは毎フレーム見る（潜った瞬間に音を切り替える）。海面は星の中心から R_OCEAN + TIDE_SHIFT より高くならないので、それより上なら測らない
@@ -2847,6 +2926,7 @@ shareEmissiveVColor(scene)   // 「頂点の色で光らせる」パッチを書
 // 金属の映り込みの夜景が届いてからにする（あとから届くと、そのマテリアルのシェーダーを作り直して止まる）。回線が遅いときは待ちすぎない
 const ENV_WAIT_MAX = 1500   // (ms)
 Promise.race([whenNightEnvReady(), new Promise(r => setTimeout(r, ENV_WAIT_MAX))])
+  .then(() => setAvatar())   // 前に選んだアバター（Soren なら読み込んでから描き始める）
   .then(() => renderer.compileAsync(scene, camera))
   .catch(() => {})
   .finally(animate)

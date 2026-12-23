@@ -14,6 +14,7 @@ const STORAGE_KEY = 'coccolith.handleInvert'
 const SPEED_KEY   = 'coccolith.moveSpeed'
 const OUTVIEW_KEY = 'coccolith.outdoorFp'
 const MOVEMODE_KEY = 'coccolith.swipeOnly'
+const AVATAR_KEY = 'coccolith.avatar'
 // 移動速度の倍率の段。0.5〜1 と 1〜2 をそれぞれ 3 等分する（全部で 6 刻み・7 か所）。その左にアンダンテ（ANDANTE_K）
 //   アンダンテ: 屋外でも屋内でも 1.5 m/s（屋外の 1 倍は main.js の SPEED = 20 m/s。室内もアンダンテのときはこれに掛ける）。ANDANTE_PERIOD ごとに ANDANTE_DIP の間だけ、なめらかにゆるめる（歩く足取り）
 const ANDANTE_K      = 1.5 / 20
@@ -64,6 +65,10 @@ export function walkDip(t) {
 export const outdoorView = { fp: false }
 // 移動のしかた（swipeOnly = true で、外で後ろからの視点のとき直進ボタンと右のハンドルを隠す）
 export const moveMode = { swipeOnly: false }
+// アバター（'sab' = sabちゃん / 'soren' = Soren）。main.js の setAvatar が見た目を切り替える
+const AVATARS = [['sab', 'avatarSab'], ['soren', 'avatarSoren']]
+export const avatar = { id: 'sab' }
+export let syncAvatar = () => {}   // アバターのボタンを今のアバターにそろえる
 let lastScene = { overview: false, interior: false }
 
 function load() {
@@ -84,6 +89,10 @@ function load() {
   try {
     moveMode.swipeOnly = localStorage.getItem(MOVEMODE_KEY) === '1'
   } catch { /* 読めなければスイッチONのまま */ }
+  try {
+    const id = localStorage.getItem(AVATAR_KEY)
+    if (AVATARS.some(a => a[0] === id)) avatar.id = id
+  } catch { /* 読めなければ sabちゃんのまま */ }
 }
 function save() {
   try {
@@ -91,6 +100,7 @@ function save() {
     localStorage.setItem(SPEED_KEY, String(moveSpeed.k))
     localStorage.setItem(OUTVIEW_KEY, outdoorView.fp ? '1' : '0')
     localStorage.setItem(MOVEMODE_KEY, moveMode.swipeOnly ? '1' : '0')
+    localStorage.setItem(AVATAR_KEY, avatar.id)
   } catch { /* 保存できなくても今回は効く */ }
 }
 
@@ -98,8 +108,9 @@ function save() {
 export const invSign = on => (on ? -1 : 1)
 
 // onOutdoorView: 屋外の視点を切り替えたときに呼ぶ（main.js が sabちゃんの表示などをそろえる）
+// onAvatar: アバターを選んだときに呼ぶ（main.js が見た目を切り替える）
 // indoorFp: 室内が主観か（main.js の firstPerson）/ onIndoorView(fp): 屋内の視点のボタンを押したときに呼ぶ（main.js が切り替える）
-export function initSettings(btn, panel, { onOutdoorView, indoorFp = () => false, onIndoorView } = {}) {
+export function initSettings(btn, panel, { onOutdoorView, indoorFp = () => false, onIndoorView, onAvatar } = {}) {
   load()
   btn.innerHTML = ICON_GEAR
   const relabels = []   // 言語が変わったときに文言を書き直す関数
@@ -125,6 +136,36 @@ export function initSettings(btn, panel, { onOutdoorView, indoorFp = () => false
     b.setAttribute('aria-pressed', on)
   }))
   langRow.append(...langBtns)
+
+  // アバター（sabちゃん / Soren から1つ選ぶ）
+  const avatarTitle = document.createElement('div')
+  avatarTitle.className = 'set-title'
+  relabel(() => { avatarTitle.textContent = t('avatar') })
+  const avatarRow = document.createElement('div')
+  avatarRow.className = 'set-row'
+  const avatarBtns = AVATARS.map(([id, key]) => {
+    const b = document.createElement('button')
+    b.className = 'set-speed'
+    relabel(() => {
+      b.textContent = t(key)
+      b.setAttribute('aria-label', t('avatarTo', t(key)))
+    })
+    b.addEventListener('click', () => {
+      b.blur()
+      if (avatar.id === id) return
+      avatar.id = id
+      syncAvatar(); save()
+      onAvatar?.()
+    })
+    return b
+  })
+  syncAvatar = () => avatarBtns.forEach((b, i) => {
+    const on = AVATARS[i][0] === avatar.id
+    b.classList.toggle('on', on)
+    b.setAttribute('aria-pressed', on)
+  })
+  syncAvatar()
+  avatarRow.append(...avatarBtns)
 
   const rows = VIEWS.map(v => {
     const row = document.createElement('div')
@@ -305,7 +346,7 @@ export function initSettings(btn, panel, { onOutdoorView, indoorFp = () => false
     gyroEls.push(gyroTitle, gyroRow)
   }
   onLangChange(() => relabels.forEach(fn => fn()))   // 最初の書き込みもここで
-  panel.append(langTitle, langRow, viewTitle, viewRow, inViewTitle, inViewRow, moveTitle, moveRow, ...gyroEls, title, ...rows, speedTitle, speedRow)
+  panel.append(langTitle, langRow, avatarTitle, avatarRow, viewTitle, viewRow, inViewTitle, inViewRow, moveTitle, moveRow, ...gyroEls, title, ...rows, speedTitle, speedRow)
 
   const setOpen = open => {
     panel.classList.toggle('open', open)
