@@ -62,6 +62,7 @@ import { createBigSphere } from './bigSphere.js'
 import { createBirdFlock } from './birdFlight.js'
 import { createMicroraptorTour } from './microraptorFlight.js'
 import { createAominoumiushiTour } from './aominoumiushiFlight.js'
+import { createChouFlyers } from './chouFlight.js'
 import { createIta, ITA_FACE, ITA_WIDTH } from '../my-3d-parts/parts/ita.js'
 import { KAN } from '../my-3d-parts/parts/kan.js'
 import { rasenFloor, RASEN } from '../my-3d-parts/landmark/rasen.js'
@@ -2186,6 +2187,10 @@ const kamihikoukis = createKamihikoukiFlyers({
   bands: [{ ...KAMIHIKOUKI_BANDS.high, perColor: 40 }, { ...KAMIHIKOUKI_BANDS.low, perColor: 20 }],
 })
 
+// 蝶々（my-3d-parts/parts/chou.js の平らな五角形 6 枚。chouFlight.js）: 幅 1.2m を 5 色 20 匹ずつ（黒・白・黄・水色・ピンク）、星じゅうの低い所（標高 5〜7m・陸の上 2〜4m）をひらひら飛ばす
+//   数・速さ・高さ・色は chouFlight.js の CHOU_FLIGHT、羽ばたきは chou.js の CHOU_FLAP
+const chous = createChouFlyers({ scene, seaLevel: R_OCEAN })
+
 // 光の粒のヤナギ（yanagi.js）: クラゲの触手と同じ作りの、光の粒のヤナギ。sabちゃんが通るとすだれがよける
 //   YANAGI_ROWS の列ごとに、点を順に大円で結んだ線の上へ、始点から YANAGI_GAP (m) ごとに植える
 //   海（地面が海面 + YANAGI_SHORE より低い所）には植えない。木の形は読み込むたびにランダム
@@ -2811,6 +2816,7 @@ function animate() {
     ebidoriVoices.update(dt, pDir, !overviewMode)
     aomiVoices.update(dt, pDir, !overviewMode)
     kamihikoukis.update(dt)
+    chous.update(dt)
     _yanFeet.copy(sabchan.group.position).addScaledVector(pDir, -SAB_FOOT_OFFSET)
     _yanTop.copy(sabchan.group.position).addScaledVector(pDir, 2.63 * SAB_SCALE)   // 頭のてっぺん
     for (const y of yanagis) y.update(now / 1000, dt, camera, renderer, _yanFeet, _yanTop)
