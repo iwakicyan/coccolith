@@ -1254,7 +1254,7 @@ export function createCoccolith({ renderer = null } = {}) {
   landmarkShadow(hoisun, hoisunWrapper)   // 影は受けない。昼の側（x > 0）なので影は落とす
   colliders.push(...hoisun.userData.colliders)
 
-  // --- ランドマーク: クローゼット (lat=61.0, lon=-180.0) ------------
+  // --- ランドマーク: クローゼット (lat=61.0 から北へ 3m, lon=-180.0) ------------
   // 正面（扉のある側・ローカル +Z）を北へ向け、ローカル Z 軸まわりに 10° 傾けて 0.3m 地面に沈める
   // 右の扉は鏡（Reflector。画面に入っているあいだまわりをもう 1 回描く）
   // 近づくと自販機と同じように地面との接地ラインが光り、タップすると扉が開いて暗転し、sabちゃん ⇄ Soren が入れ替わる（main.js）
@@ -1263,7 +1263,8 @@ export function createCoccolith({ renderer = null } = {}) {
     const wrapper = new THREE.Group()
     const closet = createCloset({ height: CLOSET_H })
     wrapper.add(closet)
-    placeOnSurface(group, wrapper, 61.0, -180.0, R_C + LAND_LIFT - CLOSET_SINK)
+    const lat = 61.0 + THREE.MathUtils.radToDeg(3 / (R_C + LAND_LIFT))   // 北（緯度+方向）へ 3m ずらす
+    placeOnSurface(group, wrapper, lat, -180.0, R_C + LAND_LIFT - CLOSET_SINK)
     const heading = northAngle(wrapper), tilt = THREE.MathUtils.degToRad(CLOSET_TILT)
     closet.rotation.set(0, heading, tilt)   // XYZ 順：先に Z で傾けてから向きを回す
     landmarkShadow(closet, wrapper)
