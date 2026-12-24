@@ -65,10 +65,10 @@ export function walkDip(t) {
 export const outdoorView = { fp: false }
 // 移動のしかた（swipeOnly = true で、外で後ろからの視点のとき直進ボタンと右のハンドルを隠す）
 export const moveMode = { swipeOnly: false }
-// アバター（'sab' = sabちゃん / 'soren' = Soren）。main.js の setAvatar が見た目を切り替える
-const AVATARS = [['sab', 'avatarSab'], ['soren', 'avatarSoren']]
+// アバター（'sab' = sabちゃん / 'soren' = Soren）。クローゼットを選ぶと入れ替わる（main.js の setAvatar が見た目を切り替える）。選んだものは保存して次も使う
+const AVATARS = ['sab', 'soren']
 export const avatar = { id: 'sab' }
-export let syncAvatar = () => {}   // アバターのボタンを今のアバターにそろえる
+export const saveAvatar = () => save()
 let lastScene = { overview: false, interior: false }
 
 function load() {
@@ -91,7 +91,7 @@ function load() {
   } catch { /* 読めなければスイッチONのまま */ }
   try {
     const id = localStorage.getItem(AVATAR_KEY)
-    if (AVATARS.some(a => a[0] === id)) avatar.id = id
+    if (AVATARS.includes(id)) avatar.id = id
   } catch { /* 読めなければ sabちゃんのまま */ }
 }
 function save() {
@@ -108,9 +108,8 @@ function save() {
 export const invSign = on => (on ? -1 : 1)
 
 // onOutdoorView: 屋外の視点を切り替えたときに呼ぶ（main.js が sabちゃんの表示などをそろえる）
-// onAvatar: アバターを選んだときに呼ぶ（main.js が見た目を切り替える）
 // indoorFp: 室内が主観か（main.js の firstPerson）/ onIndoorView(fp): 屋内の視点のボタンを押したときに呼ぶ（main.js が切り替える）
-export function initSettings(btn, panel, { onOutdoorView, indoorFp = () => false, onIndoorView, onAvatar } = {}) {
+export function initSettings(btn, panel, { onOutdoorView, indoorFp = () => false, onIndoorView } = {}) {
   load()
   btn.innerHTML = ICON_GEAR
   const relabels = []   // 言語が変わったときに文言を書き直す関数
@@ -137,35 +136,6 @@ export function initSettings(btn, panel, { onOutdoorView, indoorFp = () => false
   }))
   langRow.append(...langBtns)
 
-  // アバター（sabちゃん / Soren から1つ選ぶ）
-  const avatarTitle = document.createElement('div')
-  avatarTitle.className = 'set-title'
-  relabel(() => { avatarTitle.textContent = t('avatar') })
-  const avatarRow = document.createElement('div')
-  avatarRow.className = 'set-row'
-  const avatarBtns = AVATARS.map(([id, key]) => {
-    const b = document.createElement('button')
-    b.className = 'set-speed'
-    relabel(() => {
-      b.textContent = t(key)
-      b.setAttribute('aria-label', t('avatarTo', t(key)))
-    })
-    b.addEventListener('click', () => {
-      b.blur()
-      if (avatar.id === id) return
-      avatar.id = id
-      syncAvatar(); save()
-      onAvatar?.()
-    })
-    return b
-  })
-  syncAvatar = () => avatarBtns.forEach((b, i) => {
-    const on = AVATARS[i][0] === avatar.id
-    b.classList.toggle('on', on)
-    b.setAttribute('aria-pressed', on)
-  })
-  syncAvatar()
-  avatarRow.append(...avatarBtns)
 
   const rows = VIEWS.map(v => {
     const row = document.createElement('div')
@@ -346,7 +316,7 @@ export function initSettings(btn, panel, { onOutdoorView, indoorFp = () => false
     gyroEls.push(gyroTitle, gyroRow)
   }
   onLangChange(() => relabels.forEach(fn => fn()))   // 最初の書き込みもここで
-  panel.append(langTitle, langRow, avatarTitle, avatarRow, viewTitle, viewRow, inViewTitle, inViewRow, moveTitle, moveRow, ...gyroEls, title, ...rows, speedTitle, speedRow)
+  panel.append(langTitle, langRow, viewTitle, viewRow, inViewTitle, inViewRow, moveTitle, moveRow, ...gyroEls, title, ...rows, speedTitle, speedRow)
 
   const setOpen = open => {
     panel.classList.toggle('open', open)

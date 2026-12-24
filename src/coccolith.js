@@ -1257,7 +1257,7 @@ export function createCoccolith({ renderer = null } = {}) {
   // --- ランドマーク: クローゼット (lat=61.0, lon=-180.0) ------------
   // 正面（扉のある側・ローカル +Z）を北へ向け、ローカル Z 軸まわりに 10° 傾けて 0.3m 地面に沈める
   // 右の扉は鏡（Reflector。画面に入っているあいだまわりをもう 1 回描く）
-  // 近づくと自販機と同じように地面との接地ラインが光る（glowSpot。光るだけでタップはしない）
+  // 近づくと自販機と同じように地面との接地ラインが光り、タップすると扉が開いて暗転し、sabちゃん ⇄ Soren が入れ替わる（main.js）
   {
     const CLOSET_H = 3.8, CLOSET_SINK = 0.3, CLOSET_TILT = 10   // 高さ (m)・地面にめり込ませる量 (m)・Z 軸まわりの傾き (°)
     const wrapper = new THREE.Group()
@@ -1285,7 +1285,11 @@ export function createCoccolith({ renderer = null } = {}) {
     glowHost.rotation.y = heading
     wrapper.add(glowHost)
     addGroundGlow(glowHost, { y: CLOSET_SINK, pad: 0.1, band: 0.12, width: xR - xL, depth: d, x: (xL + xR) / 2 })
-    hit.userData.glowSpot = { mesh: glowHost, local: new THREE.Vector3(0, 0, 3 / 2), reach: 5 }   // 正面の真ん中から 5m（local は hit のモデル単位）
+    // タップの当たり：本体を包む見えない箱（描かないが、レイキャストには当たる）。選ぶとアバターが入れ替わる（main.js）
+    const bodyHit = new THREE.Mesh(new THREE.BoxGeometry(6.2, 10.65, 3.2).translate(0, 10.65 / 2, 0.1), new THREE.MeshBasicMaterial({ visible: false }))
+    bodyHit.name = 'クローゼットのタップの当たり'
+    closet.add(bodyHit)
+    hit.userData.glowSpot = { mesh: glowHost, hitMesh: bodyHit, closet, local: new THREE.Vector3(0, 0, 3 / 2), reach: 5 }   // 正面の真ん中から 5m（local は hit のモデル単位）
   }
 
   // --- ランドマーク: 橋 bridge01 ×2 ------------

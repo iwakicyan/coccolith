@@ -6,7 +6,7 @@ import { shotMode, startInOverview, applyStartPose, startWithLight, shotFrameRen
 import { vJoy, initJoysticks } from './joystick.js'
 import { createCompass, createVethIndicator } from './hud.js'
 import { initFullscreenButton } from './fullscreen.js'
-import { initSettings, showSettingsFor, handleInvert, invSign, moveSpeed, walkK, walkBump, isAndante, outdoorView, avatar, syncAvatar } from './settings.js'
+import { initSettings, showSettingsFor, handleInvert, invSign, moveSpeed, walkK, walkBump, isAndante, outdoorView, avatar, saveAvatar } from './settings.js'
 import { createSorenAvatar } from './sorenAvatar.js'
 import { initHelp } from './help.js'
 import { takeGyroDelta } from './gyro.js'
@@ -296,16 +296,16 @@ _sabHeadGroup?.add(sabBeam)
 
 const SAB_BEAM_OPACITY = sabBeam.material.opacity
 
-// --- アバター（設定パネルで選ぶ。settings.js の avatar）---------------
+// --- アバター（クローゼットを選ぶと入れ替わる。settings.js の avatar）---------------
 // sabchan.group は位置・向きの親としてどのアバターでも使い、見た目だけを入れ替える（カメラ・当たり判定・ライトの光は同じ）
-// Soren（sorenAvatar.js）は選んだときに初めて読み込む。用意ができるまでは sabちゃんのまま
+// Soren（sorenAvatar.js）は選んだときに初めて読み込む（クローゼットの暗転の間。読み込み終わるまで真っ暗のまま）
 const _sabMeshes = []   // sabちゃんの見た目（光の筋は別に点け消しする）
 sabchan.group.traverse(o => { if ((o.isMesh || o.isLine) && o !== sabBeam) _sabMeshes.push(o) })
 let soren = null         // 読み込んだ Soren
 let sorenOn = false      // いま Soren で見せているか
 let sorenLoading = null
 const held = { flower: null, kan: null }   // 持っているもの。それぞれ { obj, dispose }（hold・placeHeld）。主観で開くと起動の途中で showAvatar が読むので、ここで宣言する
-// 選んだアバターに切り替える（設定のボタンと、起動のとき）。用意できたら解決する
+// 選んだアバターに切り替える（クローゼットと、起動のとき）。用意できたら解決する
 async function setAvatar() {
   if (avatar.id === 'soren' && !soren) {
     try {
@@ -318,7 +318,7 @@ async function setAvatar() {
       console.error('Soren を読み込めませんでした', err)
       sorenLoading = null
       avatar.id = 'sab'
-      syncAvatar()
+      saveAvatar()
     }
   }
   const on = avatar.id === 'soren' && !!soren
@@ -1348,7 +1348,6 @@ initHelp(document.getElementById('help-btn'), document.getElementById('help'))
 initSettings(document.getElementById('settings-btn'), document.getElementById('settings'), {
   onOutdoorView: updateTabBtn,
   indoorFp: () => firstPerson,
-  onAvatar: setAvatar,
   onIndoorView: fp => { if (interior && !transitioning) setFirstPerson(fp) },   // 俯瞰ボタン（Tab）と同じ切り替え
 })
 onLangChange(updateTabBtnLabel)
@@ -1453,11 +1452,36 @@ const coinDrop = createCoinDrop({
 let coinboxUsed = false
 _glowSpots.find(g => g.coinbox).enabled = () => !coinboxUsed
 
+// --- クローゼット（coccolith.js）でアバターを入れ替える ---------------------
+// 光っているクローゼットを選ぶ（タップ・Enter）と、扉が開き（CLOSET_DOOR_TIME 秒）、開ききったところで暗転する。
+// 真っ暗の間に sabちゃん ⇄ Soren を入れ替え（選んだものは保存して次も使う）、扉を閉じてから明るくする。入れ替えている間は光らない
+const CLOSET_DOOR_TIME = 0.9   // 扉が開ききるまで (s)。closet.js の DOOR_TIME と同じ
+const closets = _glowSpots.filter(g => g.closet).map(g => g.closet)   // 毎フレーム扉を動かす（animate）
+for (const g of _glowSpots) {
+  if (!g.closet) continue
+  let busy = false
+  g.enabled = () => !busy
+  g.onTap = () => {
+    busy = true
+    const u = g.closet.userData
+    u.setOpen(0, 0)
+    u.toggle()   // 両方の扉を開ける
+    setTimeout(() => fadeCut(async () => {
+      avatar.id = avatar.id === 'soren' ? 'sab' : 'soren'
+      saveAvatar()
+      await setAvatar()
+      u.setOpen(0, 0)   // 閉じた扉に戻す（toggle で決めた行き先もそろえる）
+      busy = false
+    }), CLOSET_DOOR_TIME * 1000)
+  }
+}
+
 // --- 階段の前の台の花 ------------------------------------------
 // コイン箱にコインを入れると、コインが回り終えたところで暗転し（fadeCut）、真っ暗の間に台の上へ花壇の花を 1 本置く（coccolith.js の createFlowerStand）。花のある台は接地ラインが光る
 // 光っている台を選ぶ（タップ・Enter）と、sabちゃんが台の上の花を持つ（前に持っていた花は捨てる）
 
-// 暗転（FADE_HALF 秒で真っ暗にし、FADE_HALF 秒で明るくする）。真っ暗になったところで fn を呼ぶ（花を置く・缶を出す）
+// 暗転（FADE_HALF 秒で真っ暗にし、FADE_HALF 秒で明るくする）。真っ暗になったところで fn を呼ぶ（花を置く・缶を出す・アバターを入れ替える）
+// fn が Promise を返したら、終わるまで真っ暗のままにする（はじめての Soren の読み込み）
 // 暗転が重なったときは、あとのものは前のものが明けてから始める
 const FADE_HALF = 0.3
 let fadeCutChain = Promise.resolve()
@@ -1467,8 +1491,8 @@ function fadeCut(fn) {
     const half = FADE_HALF * 1000
     fadeEl.style.transition = `opacity ${half}ms`
     fadeEl.style.opacity = 1
-    setTimeout(() => {
-      fn()
+    setTimeout(async () => {
+      try { await fn() } catch (err) { console.error(err) }
       fadeEl.style.opacity = 0
       setTimeout(() => {
         fadeEl.style.transition = ''
@@ -2554,6 +2578,8 @@ function animate() {
   const dt  = Math.min((now - prev) / 1000, 0.05)
   prev = now
   const k30 = dt * TARGET_FPS   // 30fps のときの 1 フレームぶんを 1 とした進み（下の速さは 30fps で 1 フレームあたりの値）
+
+  for (const c of closets) c.userData.update(dt)   // クローゼットの扉
 
   // veth 自転 + 公転（2時間で1周）
   veth.rotation.y += 0.003 * k30
