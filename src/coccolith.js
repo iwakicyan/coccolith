@@ -1257,13 +1257,15 @@ export function createCoccolith({ renderer = null } = {}) {
   // --- ランドマーク: クローゼット (lat=61.0, lon=-180.0) ------------
   // 正面（扉のある側・ローカル +Z）を北へ向け、ローカル Z 軸まわりに 10° 傾けて 0.3m 地面に沈める
   // 右の扉は鏡（Reflector。画面に入っているあいだまわりをもう 1 回描く）
+  // 近づくと自販機と同じように地面との接地ラインが光る（glowSpot。光るだけでタップはしない）
   {
-    const CLOSET_H = 3.5, CLOSET_SINK = 0.3, CLOSET_TILT = 10   // 高さ (m)・地面にめり込ませる量 (m)・Z 軸まわりの傾き (°)
+    const CLOSET_H = 3.8, CLOSET_SINK = 0.3, CLOSET_TILT = 10   // 高さ (m)・地面にめり込ませる量 (m)・Z 軸まわりの傾き (°)
     const wrapper = new THREE.Group()
     const closet = createCloset({ height: CLOSET_H })
     wrapper.add(closet)
     placeOnSurface(group, wrapper, 61.0, -180.0, R_C + LAND_LIFT - CLOSET_SINK)
-    closet.rotation.set(0, northAngle(wrapper), THREE.MathUtils.degToRad(CLOSET_TILT))   // XYZ 順：先に Z で傾けてから向きを回す
+    const heading = northAngle(wrapper), tilt = THREE.MathUtils.degToRad(CLOSET_TILT)
+    closet.rotation.set(0, heading, tilt)   // XYZ 順：先に Z で傾けてから向きを回す
     landmarkShadow(closet, wrapper)
     // 当たり判定は footprint だけ持つ空の Object3D（closet の userData.doors は扉の開け閉め用で、
     // main.js の「中に入れる扉」の userData.doors と名前がぶつかるので、closet 自身は colliders に入れない）
@@ -1272,6 +1274,18 @@ export function createCoccolith({ renderer = null } = {}) {
     hit.userData.footprint = closet.userData.footprint
     closet.add(hit)
     colliders.push(hit)
+    // 接地ラインの光：傾けると箱と地面の境目は箱に対して斜めになるので、向きだけ合わせて傾けない入れ物に付け、
+    // 地面の高さ（wrapper の y = CLOSET_SINK）で傾いた本体を切った幅にする。本体の底は幅 6.2・奥行き 3（モデル単位。closet.js の W・D）
+    const k = closet.scale.x, a = 6.2 / 2 * k, d = 3 * k
+    const sin = Math.sin(tilt), cos = Math.cos(tilt)
+    const xR = a * cos - (CLOSET_SINK - a * sin) / cos * sin   // 右の側面が地面に入る x
+    const xL = -a * cos - (CLOSET_SINK + a * sin) / cos * sin  // 左の側面が地面に入る x
+    const glowHost = new THREE.Object3D()
+    glowHost.name = 'クローゼットの接地の光'
+    glowHost.rotation.y = heading
+    wrapper.add(glowHost)
+    addGroundGlow(glowHost, { y: CLOSET_SINK, pad: 0.1, band: 0.12, width: xR - xL, depth: d, x: (xL + xR) / 2 })
+    hit.userData.glowSpot = { mesh: glowHost, local: new THREE.Vector3(0, 0, 3 / 2), reach: 5 }   // 正面の真ん中から 5m（local は hit のモデル単位）
   }
 
   // --- ランドマーク: 橋 bridge01 ×2 ------------
