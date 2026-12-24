@@ -1457,6 +1457,21 @@ _glowSpots.find(g => g.coinbox).enabled = () => !coinboxUsed
 // 真っ暗の間に sabちゃん ⇄ Soren を入れ替え（選んだものは保存して次も使う）、扉を閉じてから明るくする。入れ替えている間は光らない
 const CLOSET_DOOR_TIME = 0.9   // 扉が開ききるまで (s)。closet.js の DOOR_TIME と同じ
 const closets = _glowSpots.filter(g => g.closet).map(g => g.closet)   // 毎フレーム扉を動かす（animate）
+// 鏡の映り込み：近づくと CLOSET_MIRROR_FAR〜CLOSET_MIRROR_NEAR (m) の間で水色の板から鏡へだんだん映る（明転）。遠いときは映り込みを描かない（軽くする）
+//   距離はクローゼットの正面の真ん中から（光る範囲と同じ測り方）。濃さのいちばん上は closet.js の CLOSET_REFLECT
+const CLOSET_MIRROR_FAR = 5, CLOSET_MIRROR_NEAR = 3
+const closetMirrors = _glowSpots.filter(g => g.closet?.userData.mirror).map(g => {
+  const mirror = g.closet.userData.mirror, uK = mirror.material.uniforms.reflectK
+  return { mirror, uK, full: uK.value, dir: g.dir }
+})
+function updateClosetMirrors() {
+  for (const m of closetMirrors) {
+    const d = R_C * pDir.angleTo(m.dir)
+    const k = interior ? 0 : THREE.MathUtils.clamp((CLOSET_MIRROR_FAR - d) / (CLOSET_MIRROR_FAR - CLOSET_MIRROR_NEAR), 0, 1)
+    m.mirror.visible = k > 0
+    m.uK.value = m.full * k * k * (3 - 2 * k)   // なめらかに
+  }
+}
 for (const g of _glowSpots) {
   if (!g.closet) continue
   let busy = false
@@ -2580,6 +2595,7 @@ function animate() {
   const k30 = dt * TARGET_FPS   // 30fps のときの 1 フレームぶんを 1 とした進み（下の速さは 30fps で 1 フレームあたりの値）
 
   for (const c of closets) c.userData.update(dt)   // クローゼットの扉
+  updateClosetMirrors()   // クローゼットの鏡の映り込み（近づくと明転）
 
   // veth 自転 + 公転（2時間で1周）
   veth.rotation.y += 0.003 * k30
