@@ -1265,7 +1265,13 @@ export function createCoccolith({ renderer = null } = {}) {
     placeOnSurface(group, wrapper, 61.0, -180.0, R_C + LAND_LIFT - CLOSET_SINK)
     closet.rotation.set(0, northAngle(wrapper), THREE.MathUtils.degToRad(CLOSET_TILT))   // XYZ 順：先に Z で傾けてから向きを回す
     landmarkShadow(closet, wrapper)
-    colliders.push(closet)
+    // 当たり判定は footprint だけ持つ空の Object3D（closet の userData.doors は扉の開け閉め用で、
+    // main.js の「中に入れる扉」の userData.doors と名前がぶつかるので、closet 自身は colliders に入れない）
+    const hit = new THREE.Object3D()
+    hit.name = 'クローゼットの当たり'
+    hit.userData.footprint = closet.userData.footprint
+    closet.add(hit)
+    colliders.push(hit)
   }
 
   // --- ランドマーク: 橋 bridge01 ×2 ------------
