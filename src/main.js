@@ -1459,7 +1459,7 @@ const CLOSET_DOOR_TIME = 0.9   // 扉が開ききるまで (s)。closet.js の D
 const closets = _glowSpots.filter(g => g.closet).map(g => g.closet)   // 毎フレーム扉を動かす（animate）
 // 鏡の映り込み：近づくと CLOSET_MIRROR_FAR〜CLOSET_MIRROR_NEAR (m) の間で水色の板から鏡へだんだん映る（明転）。遠いときは映り込みを描かない（軽くする）
 //   距離はクローゼットの正面の真ん中から（光る範囲と同じ測り方）。濃さのいちばん上は closet.js の CLOSET_REFLECT
-const CLOSET_MIRROR_FAR = 5, CLOSET_MIRROR_NEAR = 3
+const CLOSET_MIRROR_FAR = 10, CLOSET_MIRROR_NEAR = 3
 const closetMirrors = _glowSpots.filter(g => g.closet?.userData.mirror).map(g => {
   const mirror = g.closet.userData.mirror, uK = mirror.material.uniforms.reflectK
   return { mirror, uK, full: uK.value, dir: g.dir }
