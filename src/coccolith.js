@@ -30,6 +30,7 @@ import { createJihanki } from '../my-3d-parts/landmark/jihanki.js'
 import { createBenchInstances, BENCH_BOUNDS } from '../my-3d-parts/landmark/bench.js'
 import { createYane, YANE_BEAM_ANGLE, YANE_POST_BOTTOM } from '../my-3d-parts/landmark/yane.js'
 import { createMujin } from '../my-3d-parts/landmark/mujin.js'
+import { createCloset } from '../my-3d-parts/parts/closet.js'
 import { mergeStatic } from '../my-3d-parts/parts/mergeStatic.js'
 import { addDoorGlow, addGroundGlow, addArchDoorGlow, addShapeDoorGlow } from './doorGlow.js'
 import { openPixelScene } from './pixelScene.js'
@@ -1252,6 +1253,20 @@ export function createCoccolith({ renderer = null } = {}) {
   hoisun.rotation.y = headingTo(hoisunWrapper, 66.0, 119.0)
   landmarkShadow(hoisun, hoisunWrapper)   // 影は受けない。昼の側（x > 0）なので影は落とす
   colliders.push(...hoisun.userData.colliders)
+
+  // --- ランドマーク: クローゼット (lat=61.0, lon=-180.0) ------------
+  // 正面（扉のある側・ローカル +Z）を北へ向け、ローカル Z 軸まわりに 10° 傾けて 0.3m 地面に沈める
+  // 右の扉は鏡（Reflector。画面に入っているあいだまわりをもう 1 回描く）
+  {
+    const CLOSET_H = 3.5, CLOSET_SINK = 0.3, CLOSET_TILT = 10   // 高さ (m)・地面にめり込ませる量 (m)・Z 軸まわりの傾き (°)
+    const wrapper = new THREE.Group()
+    const closet = createCloset({ height: CLOSET_H })
+    wrapper.add(closet)
+    placeOnSurface(group, wrapper, 61.0, -180.0, R_C + LAND_LIFT - CLOSET_SINK)
+    closet.rotation.set(0, northAngle(wrapper), THREE.MathUtils.degToRad(CLOSET_TILT))   // XYZ 順：先に Z で傾けてから向きを回す
+    landmarkShadow(closet, wrapper)
+    colliders.push(closet)
+  }
 
   // --- ランドマーク: 橋 bridge01 ×2 ------------
   // 3倍で地面から6m出る、全長約44m。歩く向き（ローカル +Z）を北（緯度+方向）へ向ける
