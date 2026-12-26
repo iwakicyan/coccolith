@@ -1156,8 +1156,8 @@ function updateJumpList() {
   for (const id in jumpSpotBtns) jumpSpotBtns[id].hidden = interior?.door.id === id
 }
 updateJumpList()
-// モデルルームは表札に合わせて「fitting roomイ」〜「fitting roomヌ」
-const SHOWROOM_LABELS = Object.fromEntries(SHOWROOM_STYLES.map((st, i) => [`showroom-${st.id}`, `fitting room${SHOWROOM_NAMES[i]}`]))
+// モデルルームは表札に合わせて「fitting room イ」〜「fitting room ヌ」
+const SHOWROOM_LABELS = Object.fromEntries(SHOWROOM_STYLES.map((st, i) => [`showroom-${st.id}`, `fitting room ${SHOWROOM_NAMES[i]}`]))
 const facilityName = id => JUMP_SPOTS.find(s => s.id === id)?.label ?? SHOWROOM_LABELS[id] ?? id.toUpperCase()
 jumpBtn.addEventListener('click', () => setJumpOpen(!jumpEl.classList.contains('open')))
 document.addEventListener('pointerdown', e => { if (!jumpEl.contains(e.target)) setJumpOpen(false) })
