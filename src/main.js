@@ -875,18 +875,20 @@ let hokkyoku
 // 建物ローカルの XZ 矩形（footprint）＋余白の内側に sabちゃんの中心が入ったら、
 // 一番浅い辺の外へ押し戻す。建物は静的なので逆行列は起動時に一度だけ計算する
 // footprint に radius があれば矩形ではなく円（ローカル XZ の原点が中心）にして、中心から外へ押し戻す（丸い台座など）
+// footprint に poly（ローカル XZ の [x, z] の並び）があれば多角形にして、いちばん近い辺から余白の外へ押し戻す（岩のドームなど。radius より先に見る）
 // 矩形は建物の上下へ無限に伸びた柱なので、そのままだと星の中心を抜けた反対側にも判定が出る。建物と同じ半球にいるときだけ見る
 const COLLIDER_MARGIN = 0.5   // 壁からの余白 (m)
 const SAB_BODY_R      = 4.3 * SAB_SCALE   // sabちゃんの耳端までの半径 (m)
 const _colliderData = colliders.map(obj => {
   obj.updateWorldMatrix(true, false)
-  const { halfW, halfD, radius } = obj.userData.footprint
+  const { halfW, halfD, radius, poly } = obj.userData.footprint
   // 判定は建物ローカル座標で行うので、拡大した建物では余白 (m) をスケールで割る（X と Z で倍率が違う建物もある）
   const scale = obj.getWorldScale(new THREE.Vector3())
   const pad = COLLIDER_MARGIN + SAB_BODY_R
   return {
     mat: obj.matrixWorld.clone(), inv: obj.matrixWorld.clone().invert(), hx: halfW + pad / scale.x, hz: halfD + pad / scale.z,
-    r: radius ? radius + pad / scale.x : 0,   // 円の判定の半径（ローカル。円は X と Z の倍率が同じ建物だけ）
+    r: radius && !poly ? radius + pad / scale.x : 0,   // 円の判定の半径（ローカル。円は X と Z の倍率が同じ建物だけ）
+    poly: poly || null, polyPad: pad / scale.x,       // 多角形の判定（ローカル。X と Z の倍率が同じ建物だけ）と余白
     dir: new THREE.Vector3().setFromMatrixPosition(obj.matrixWorld).normalize(),   // 建物のある方向（星の中心から）
     // 判定に使う高さ（星の中心から）: 建物の原点の高さ。山の上の建物（バベルの塔）でも、sabちゃんの立つ高さで壁の位置を測れるように
     //   陸地の高さ（R_C + LAND_LIFT）で測ると、山の上では判定の円がその高さの差のぶん外へ広がってしまう
@@ -895,10 +897,36 @@ const _colliderData = colliders.map(obj => {
 })
 const _colP = new THREE.Vector3()
 
+// _colP（建物ローカル）が多角形の中か、辺から pad より近ければ、いちばん近い辺の点から pad 外へ動かす。動かしたら true
+function pushOutOfPoly(poly, pad) {
+  const px = _colP.x, pz = _colP.z
+  let inside = false, best = Infinity, qx = 0, qz = 0, ex = 0, ez = 0
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const [ax, az] = poly[j], [bx, bz] = poly[i]
+    if ((az > pz) !== (bz > pz) && px < ax + (pz - az) * (bx - ax) / (bz - az)) inside = !inside
+    const dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz
+    const t = l2 > 0 ? Math.max(0, Math.min(1, ((px - ax) * dx + (pz - az) * dz) / l2)) : 0
+    const cx = ax + dx * t, cz = az + dz * t, d2 = (px - cx) ** 2 + (pz - cz) ** 2
+    if (d2 < best) { best = d2; qx = cx; qz = cz; ex = dx; ez = dz }
+  }
+  const d = Math.sqrt(best)
+  if (!inside && d >= pad) return false
+  // 外へ向かう向き：外にいるときは近い点から自分へ、中にいるときは自分から近い点へ（ちょうど辺の上なら辺に直角）
+  let nx = inside ? qx - px : px - qx, nz = inside ? qz - pz : pz - qz
+  let nl = Math.hypot(nx, nz)
+  if (nl < 1e-6) { nx = ez; nz = -ex; nl = Math.hypot(nx, nz) || 1; if ((qx * nx + qz * nz) < 0) { nx = -nx; nz = -nz } }
+  _colP.x = qx + nx / nl * pad; _colP.z = qz + nz / nl * pad
+  return true
+}
+
 function resolveColliders() {
   for (const c of _colliderData) {
     if (pDir.dot(c.dir) <= 0) continue   // 星の反対側の建物
     _colP.copy(pDir).multiplyScalar(c.rad).applyMatrix4(c.inv)
+    if (c.poly) {
+      if (pushOutOfPoly(c.poly, c.polyPad)) pDir.copy(_colP.applyMatrix4(c.mat)).normalize()
+      continue
+    }
     if (c.r) {
       const d = Math.hypot(_colP.x, _colP.z)
       if (d >= c.r) continue
