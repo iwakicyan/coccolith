@@ -63,6 +63,7 @@ export const TREE_PLANTINGS = [
     { lat: -3.4, lon: 18.7 }, { lat: -3.7, lon: 7.1 }, { lat: -3.6, lon: -21.6 }, { lat: -4.6, lon: -22.6 },
     { lat: -69, lon: -162.4 }, { lat: -49.4, lon: 151.3 }, { lat: -48, lon: 151.7 }, { lat: -44.7, lon: 156.7 },
     { lat: -45, lon: 155.2 }, { lat: -47.3, lon: 145 }, { lat: -48, lon: 147 }, { lat: -10.6, lon: 165.7 },
+    { lat: 42.2, lon: 91 }, { lat: 44, lon: 85 }, { lat: 44.4, lon: 81 }, { lat: 38.4, lon: 80.4 },   // 岩のドームのまわり
   ] },
 ]
 
