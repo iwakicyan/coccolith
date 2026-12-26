@@ -14,7 +14,7 @@ import { initVisitCounter } from './visitCounter.js'
 import { isFlowerCutOpen } from './flowerCut.js'
 import { isPixelSceneOpen, openPixelScene } from './pixelScene.js'
 import { TREEHOUSE_PIXEL_LAYERS, TREEHOUSE_PIXEL_TEXT } from './pixelArt/treehouse.js'
-import { createCoccolith, R_OCEAN, OCEAN_COLOR_A, OCEAN_COLOR_B, GOJUNOTO_AT, CAKESTAND_AT, TREEHOUSE_AT, ROUTES, DOME, dirOf, LAND_COLOR, LAND_COLOR_N } from './coccolith.js'
+import { createCoccolith, R_OCEAN, OCEAN_COLOR_A, OCEAN_COLOR_B, GOJUNOTO_AT, CAKESTAND_AT, TREEHOUSE_AT, ROUTES, DOME, dirOf, LAND_COLOR, LAND_COLOR_N, SHOWROOM_NAMES } from './coccolith.js'
 import { createMigration } from './migration.js'
 import { createVeth } from './veth.js'
 import { createCloud1, createFlatCloud } from './cloud1.js'
@@ -1156,7 +1156,9 @@ function updateJumpList() {
   for (const id in jumpSpotBtns) jumpSpotBtns[id].hidden = interior?.door.id === id
 }
 updateJumpList()
-const facilityName = id => JUMP_SPOTS.find(s => s.id === id)?.label ?? id.toUpperCase()
+// モデルルームは表札に合わせて「fitting roomイ」〜「fitting roomヌ」
+const SHOWROOM_LABELS = Object.fromEntries(SHOWROOM_STYLES.map((st, i) => [`showroom-${st.id}`, `fitting room${SHOWROOM_NAMES[i]}`]))
+const facilityName = id => JUMP_SPOTS.find(s => s.id === id)?.label ?? SHOWROOM_LABELS[id] ?? id.toUpperCase()
 jumpBtn.addEventListener('click', () => setJumpOpen(!jumpEl.classList.contains('open')))
 document.addEventListener('pointerdown', e => { if (!jumpEl.contains(e.target)) setJumpOpen(false) })
 

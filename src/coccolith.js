@@ -221,6 +221,9 @@ function headingTo(wrapper, lat, lon) {
 // { group, terrainMeshes } を返す
 // terrainMeshes: レイキャスト対象メッシュ（山などを追加する時はここに push する）
 // renderer: 金属の映り込み用 envMap を作るのに使う（省略時は映り込みなし）
+// モデルルーム 10 棟の表札（SHOWROOM_STYLES と同じ順）。室内にいる間の HUD の施設名にも使う（main.js の facilityName）
+export const SHOWROOM_NAMES = ['イ', 'ロ', 'ハ', 'ニ', 'ホ', 'ヘ', 'ト', 'チ', 'リ', 'ヌ']
+
 export function createCoccolith({ renderer = null } = {}) {
   const group = new THREE.Group()
   const terrainMeshes = []
@@ -1328,7 +1331,7 @@ export function createCoccolith({ renderer = null } = {}) {
     const SR_STEP = 16    // 同じ列の隣どうしの中心の間隔 (m)
     const SR_ROW = 13     // 真ん中の通りから列の中心までの距離 (m)
     const SR_SINK = 0.5   // 地面に埋める深さ (m)
-    const SR_NAMES = ['イ', 'ロ', 'ハ', 'ニ', 'ホ', 'ヘ', 'ト', 'チ', 'リ', 'ヌ']
+    const SR_NAMES = SHOWROOM_NAMES
     const R_S = R_C + LAND_LIFT
     const showrooms = new THREE.Group()
     showrooms.name = 'モデルルーム（まとめ）'
