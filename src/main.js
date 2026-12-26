@@ -336,6 +336,13 @@ function showAvatar() {
   sabBeam.visible = sabLightOn && !sabHidden
 }
 let sabLightOn = false
+// 今の sabちゃんのライト：光の出る位置・向き（ワールド）と照らす半角。前のフレームで描いたときの位置
+const _slPos = new THREE.Vector3(), _slDir = new THREE.Vector3()
+function sabLightRay() {
+  sabLight.getWorldPosition(_slPos)
+  sabLight.target.getWorldPosition(_slDir).sub(_slPos).normalize()
+  return { pos: _slPos, dir: _slDir, angle: SAB_LIGHT_ANGLE }
+}
 // ライトの強さと光の筋の濃さを ON/OFF・屋内外に合わせる
 function applySabLightLevel() {
   const k = interior ? SAB_LIGHT_INDOOR : 1
@@ -1915,7 +1922,8 @@ function updateInterior(dt, now, joyYaw, joyPitch, gyroD) {
   const iSeat = !iMoving && def.seats ? def.seatAt(iPos.x, iPos.z) : null
   def.resolve(iPos, INTERIOR_BODY_R, SAB_HEIGHT)
   iPos.y = def.floorAt(iPos.x, iPos.z, iPos.y)
-  def.update?.(iPos, dt)   // 室内ごとの毎フレームの処理（洞窟の地面の跡など）
+  // 室内ごとの毎フレームの処理（洞窟の地面の跡など）。ライトが点いていれば、その光の向き（前のフレームの位置）も渡す
+  def.update?.(iPos, dt, sabLightOn ? sabLightRay() : null)
   if (def.autoExit && !transitioning) { const ex = def.atExit(iPos); if (ex) exitInterior(ex) }   // 出口まで来たら自動で外へ（洞窟）
 
   if (Math.abs(pitchIn) > 0.01) {

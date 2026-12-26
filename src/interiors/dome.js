@@ -25,6 +25,9 @@ const COLOR = { wall: 0xa8765f, floor: 0x5b4a40, bg: 0x0b0908 }
 //   地面をすっぽり覆う canvas（px 四方）に、STEP m ごとにぼかした丸（直径 WIDTH m、濃さ ALPHA）を重ねる。何度も通ると濃くなり、いちばん濃くて MAX_DARK
 //   canvas を絵にして、地面の少し上に重ねた同じ形の板の透けぐあい（alphaMap）に使う。絵の送り直しは UPLOAD 秒に 1 回まで
 const TRAIL = { px: 1024, width: 0.9, step: 0.12, alpha: 0.1, maxDark: 0.85, color: 0x000000, upload: 0.1 }
+// sabちゃんのライトが当たった所の跡を消す：光の円錐の中の何本かの向きで地面に当たる所を出し、そこを少しずつ薄くする
+//   1 回に「RATE × 経った秒」の濃さの黒を重ねる（4 で、照らされた真ん中あたりは 0.5 秒ほどでほぼ消える）。8m より遠いほど・円錐のふちほど弱く、REACH m より先は消さない
+const ERASE = { rate: 4, reach: 20, rings: [0, 0.35, 0.7, 0.95], spokes: 12 }
 
 // 多角形（[x, z] の並び）の中か
 function inPoly(poly, x, z) {
@@ -95,8 +98,39 @@ export function createDomeInterior() {
     trail.ctx.fillStyle = gr
     trail.ctx.fillRect(cx - r, cz - r, r * 2, r * 2)
   }
-  // 毎フレーム：前に描いた所から STEP m 以上動いたら、その間に STEP ごとに丸を描く
-  function updateTrail(pos, dt) {
+  // ライトの光の円錐が地面に当たる所の跡を薄くする（canvas の白の上に黒を薄く重ねる。削ると透けた所の色が残って alphaMap が変わらないので）
+  const _u = new THREE.Vector3(), _w = new THREE.Vector3(), _d = new THREE.Vector3()
+  function eraseByLight({ pos, dir, angle }, dt) {
+    _u.set(0, 1, 0).cross(dir); if (_u.lengthSq() < 1e-6) _u.set(1, 0, 0); _u.normalize()
+    _w.crossVectors(dir, _u)
+    const k = TRAIL.px / (trail.half * 2), ctx = trail.ctx
+    for (const ring of ERASE.rings) {
+      const a = angle * ring, n = ring === 0 ? 1 : ERASE.spokes
+      for (let s = 0; s < n; s++) {
+        const b = s / n * Math.PI * 2
+        _d.copy(dir).multiplyScalar(Math.cos(a)).addScaledVector(_u, Math.sin(a) * Math.cos(b)).addScaledVector(_w, Math.sin(a) * Math.sin(b))
+        if (_d.y > -0.02) continue   // 上向き・ほぼ水平の光は地面に当たらない
+        // 地面（下がっているので 2 回だけ高さを合わせる）に当たる所
+        let y = floorAt(pos.x, pos.z), t = 0
+        for (let it = 0; it < 2; it++) { t = (y - pos.y) / _d.y; y = floorAt(pos.x + _d.x * t, pos.z + _d.z * t) }
+        if (t <= 0 || t > ERASE.reach) continue
+        const x = pos.x + _d.x * t, z = pos.z + _d.z * t
+        const r = Math.max(0.6, t * Math.tan(angle) * 0.45) * k   // となりの向きの当たる所と重なるくらい
+        const amt = Math.min(1, ERASE.rate * dt * (1 - 0.5 * ring * ring) * Math.min(1, 8 / Math.max(t, 8)))
+        const cx = (x + trail.half) * k, cz = (z + trail.half) * k
+        const gr = ctx.createRadialGradient(cx, cz, 0, cx, cz, r)
+        gr.addColorStop(0, `rgba(0,0,0,${amt})`)
+        gr.addColorStop(1, 'rgba(0,0,0,0)')
+        ctx.fillStyle = gr
+        ctx.fillRect(cx - r, cz - r, r * 2, r * 2)
+      }
+    }
+    trail.dirty = true
+  }
+
+  // 毎フレーム：前に描いた所から STEP m 以上動いたら、その間に STEP ごとに丸を描く。ライトが点いていれば、当たった所の跡を薄くする
+  function updateTrail(pos, dt, light) {
+    if (light) eraseByLight(light, dt)
     if (!trail.last) { trail.last = { x: pos.x, z: pos.z }; stamp(pos.x, pos.z); trail.dirty = true }
     const dx = pos.x - trail.last.x, dz = pos.z - trail.last.z, d = Math.hypot(dx, dz)
     if (d >= TRAIL.step) {
