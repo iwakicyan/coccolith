@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { floorTexture, BABEL_FLOOR_TEX } from './floorTexture.js'
 import { wallBulbMaker } from './wallBulb.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { addArchDoorGlow } from '../doorGlow.js'
@@ -82,41 +83,8 @@ function resolve(pos, r) {
   }
 }
 
-// 床のざらざらの模様: 継ぎ目なく並べられる（端どうしがつながる）ノイズを、床の色の明るさの むら にして canvas に描く
-//   大きなむら（cells 4）から細かい粒（1 px ごと）まで重ねる。同じ絵を bumpMap にも使い、明かりで小さな凹凸の陰影を出す
-const FLOOR_TEX = { px: 512, tile: 40, octaves: [[4, 0.35], [8, 0.25], [16, 0.18], [32, 0.12], [64, 0.1]], grain: 0.3, contrast: 0.18, bump: 0.8, seed: 7 }
-function floorTexture(color) {
-  const { px: N, octaves, grain, contrast, seed } = FLOOR_TEX
-  let a = seed   // 決まった並びの乱数（mulberry32）
-  const rnd = () => { a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296 }
-  const v = new Float32Array(N * N)
-  for (const [cells, amp] of octaves) {
-    const g = Array.from({ length: cells * cells }, rnd)
-    const at = (i, j) => g[((j % cells) * cells) + (i % cells)]
-    const sm = t => t * t * (3 - 2 * t)
-    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
-      const fx = x / N * cells, fy = y / N * cells, i = Math.floor(fx), j = Math.floor(fy), u = sm(fx - i), w = sm(fy - j)
-      const top = at(i, j) + (at(i + 1, j) - at(i, j)) * u, bot = at(i, j + 1) + (at(i + 1, j + 1) - at(i, j + 1)) * u
-      v[y * N + x] += (top + (bot - top) * w - 0.5) * amp
-    }
-  }
-  const rgb = [(color >> 16) & 255, (color >> 8) & 255, color & 255]   // sRGB のまま（canvas は sRGB）
-  const cv = document.createElement('canvas')
-  cv.width = cv.height = N
-  const ctx = cv.getContext('2d'), img = ctx.createImageData(N, N)
-  for (let k = 0; k < N * N; k++) {
-    const m = 1 + v[k] * contrast * 2 + (rnd() - 0.5) * grain
-    for (let ch = 0; ch < 3; ch++) img.data[k * 4 + ch] = Math.max(0, Math.min(255, rgb[ch] * m))
-    img.data[k * 4 + 3] = 255
-  }
-  ctx.putImageData(img, 0, 0)
-  const tex = new THREE.CanvasTexture(cv)
-  tex.colorSpace = THREE.SRGBColorSpace
-  tex.wrapS = tex.wrapT = THREE.RepeatWrapping
-  tex.repeat.set(1 / FLOOR_TEX.tile, 1 / FLOOR_TEX.tile)   // 床の UV はそのまま m なので、tile (m) ごとに 1 枚
-  tex.anisotropy = 8
-  return tex
-}
+// 床のざらざらの模様（floorTexture.js。洞窟の地面と同じ）
+const FLOOR_TEX = BABEL_FLOOR_TEX
 
 // 上が半円のアーチの形（下端の真ん中が原点）。半円は 1/4 円を 2 つ（addArchDoorGlow と同じ分け方）
 //   three.js は円弧を curveSegments の 2 倍に分けるので、curveSegments 1 で 1/4 円が 2 本、半円が 4 本（45° ごとの角）になり、外観の入り口（div 4）と同じ形

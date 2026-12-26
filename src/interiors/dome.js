@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { domeGeometry } from '../../my-3d-parts/landmark/dome.js'
+import { floorTexture, BABEL_FLOOR_TEX } from './floorTexture.js'
 
 // ============================================================
 //  岩のドーム（dome） 洞窟の中
@@ -90,7 +91,11 @@ export function createDomeInterior() {
     }
     g.setIndex(keep)
     g.computeVertexNormals()
-    scene.add(new THREE.Mesh(g, new THREE.MeshLambertMaterial({ color: COLOR.floor })))
+    // バベルの床と同じざらざらの模様（floorTexture.js）。UV は m（上から見た x, z）にして、模様の大きさをバベルとそろえる
+    const uv = g.attributes.uv
+    for (let i = 0; i < p.count; i++) uv.setXY(i, p.getX(i), p.getZ(i))
+    const tex = floorTexture(COLOR.floor)
+    scene.add(new THREE.Mesh(g, new THREE.MeshLambertMaterial({ map: tex, bumpMap: tex, bumpScale: BABEL_FLOOR_TEX.bump })))
   }
 
   // 入口のカマボコ：光る板（光を受けない色）。原点 = 下の真ん中、表は洞窟の内側（-z）
