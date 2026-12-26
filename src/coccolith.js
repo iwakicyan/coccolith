@@ -30,6 +30,7 @@ import { createJihanki } from '../my-3d-parts/landmark/jihanki.js'
 import { createBenchInstances, BENCH_BOUNDS } from '../my-3d-parts/landmark/bench.js'
 import { createYane, YANE_BEAM_ANGLE, YANE_POST_BOTTOM } from '../my-3d-parts/landmark/yane.js'
 import { createMujin } from '../my-3d-parts/landmark/mujin.js'
+import { createDome } from '../my-3d-parts/landmark/dome.js'
 import { createCloset } from '../my-3d-parts/parts/closet.js'
 import { mergeStatic } from '../my-3d-parts/parts/mergeStatic.js'
 import { addDoorGlow, addGroundGlow, addArchDoorGlow, addShapeDoorGlow } from './doorGlow.js'
@@ -1256,6 +1257,20 @@ export function createCoccolith({ renderer = null } = {}) {
   hoisun.rotation.y = headingTo(hoisunWrapper, 66.0, 119.0)
   landmarkShadow(hoisun, hoisunWrapper)   // 影は受けない。昼の側（x > 0）なので影は落とす
   colliders.push(...hoisun.userData.colliders)
+
+  // --- ランドマーク: 岩のドーム (lat=41.0, lon=88.0) ------------
+  // 正面（くぼみのある側・ローカル +Z）を西へ向ける。ユーザーの言う「西」は lon が増える向き（コンパスの W とは逆）
+  // 部品のままの大きさ（1 = 1m、幅約 12m・高さ約 6.7m）。底のふちは部品の中で 0.52m 沈めてある
+  {
+    const wrapper = new THREE.Group()
+    const dome = createDome()
+    wrapper.add(dome)
+    placeOnSurface(group, wrapper, 41.0, 88.0, R_C + LAND_LIFT + hillLiftAt(...dirOf(41.0, 88.0).toArray()))
+    const dDeg = THREE.MathUtils.radToDeg(1 / (R_C + LAND_LIFT))   // 1m ぶんの角度
+    dome.rotation.y = headingTo(wrapper, 41.0, 88.0 + dDeg / Math.cos(THREE.MathUtils.degToRad(41.0)))   // 西（lon+）へ向ける
+    landmarkShadow(dome, wrapper)
+    colliders.push(dome)
+  }
 
   // --- ランドマーク: クローゼット (lat=61.0 から北へ 1.5m, lon=-180.0) ------------
   // 正面（扉のある側・ローカル +Z）を北へ向け、ローカル Z 軸まわりに 10° 傾けて 0.3m 地面に沈める
