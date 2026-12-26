@@ -7,6 +7,7 @@ import * as THREE from 'three'
 //    ベンチに吸い付いている間：ベンチの手前の縁に、親の向きに近いほうを向いて座る
 //    LIE_TIME 秒動かずにいると寝そべる（動くとすぐ起きる。寝ている間に視点を回しても体は回らない）。主観なら視界も横になる（lieView）
 //    toggleLie() ですぐ寝そべる・起きる（main.js の L キー）。寝てはいけない所・動いている間・座っている間は寝ない
+//    止まったまま起きるときは、寝そべる動きを逆にたどってゆっくり立つ（sorenMotion.js の SOREN_ACT.lie.rise）。動き出したときはすぐ歩く
 // ============================================================
 
 const HEIGHT    = 2.5    // 身長 (m)
@@ -51,7 +52,8 @@ export async function createSorenAvatar({ parent, parentScale }) {
     // どの動きにするか
     still = moving || seat || !canLie ? 0 : still + dt
     let name = moving ? (v < WALK_MAX ? 'walk' : 'run') : seat ? 'sit' : still > LIE_TIME ? 'lie' : 'stand'
-    if (name !== motion.current) {
+    const rising = motion.current === 'lie' && motion.rising
+    if (name !== motion.current || (name === 'lie' && rising)) {
       let low = 0
       if (name === 'lie') lieFwd.set(Math.sin(yaw), 0, Math.cos(yaw)).applyQuaternion(parent.quaternion)
       if (name === 'sit') {
@@ -60,14 +62,14 @@ export async function createSorenAvatar({ parent, parentScale }) {
         seatH = S.seat - low * S.scale
         seatBack = Math.cos(yawOf(seat.front)) < 0   // 正面と背中側のうち、いま向いているほうに近い側へ座る
       }
-      motion.play(name, { quick: true, low })
+      motion.play(name, { quick: !(name === 'stand' && motion.current === 'lie') && !(name === 'lie' && rising), low })   // 寝そべりから立つ・起きる途中でまた寝るときは、動きを逆にたどる
     }
 
     // 体の向き
     let to = 0, snap = false
     if (moving) to = Math.atan2(x, z) + turn
     else if (name === 'sit') to = yawOf(seat.front) + (seatBack ? Math.PI : 0)
-    else if (name === 'lie') { to = yawOf(lieFwd); snap = true }
+    else if (name === 'lie' || motion.current === 'lie') { to = yawOf(lieFwd); snap = true }   // 起き上がる間も寝ていた向きのまま
     const d = Math.atan2(Math.sin(to - yaw), Math.cos(to - yaw))
     yaw += snap ? d : d * (1 - Math.exp(-dt / TURN_TAU))
 
@@ -90,13 +92,13 @@ export async function createSorenAvatar({ parent, parentScale }) {
     group.rotation.y = yaw
 
     // 主観カメラを寝そべった頭に合わせる割合（しゃがみ始めたら頭について行き、起きたらなめらかに戻す）
-    const l = name === 'lie' ? ease(Math.min(1, motion.progress / 0.3)) : 0
+    const l = motion.current === 'lie' ? ease(Math.min(1, motion.progress / 0.3)) : 0   // 起き上がる間も頭について行く
     lieK += (l - lieK) * (1 - Math.exp(-dt / 0.15))
     if (lieK < 0.001) lieK = 0
   }
 
   // すぐ寝そべる（寝ていれば起きる）。寝てよいかは次の update で決める（だめならそのまま立っている）
-  function toggleLie() { still = motion.current === 'lie' ? 0 : LIE_TIME }
+  function toggleLie() { still = motion.current === 'lie' && !motion.rising ? 0 : LIE_TIME }
 
   // 主観カメラ：寝そべっているあいだは、目を頭の高さへ下げて、視界を頭と同じだけ傾ける（右が下）。向きを決めたあとに呼ぶ
   function lieView(camera) {
