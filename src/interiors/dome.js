@@ -9,12 +9,13 @@ import { domeGeometry } from '../../my-3d-parts/landmark/dome.js'
 //    地面は入口（y = 0）から奥へなだらかに下がる（RAMP m で DROP m）
 //    入口まで戻ると自動で外へ出る（autoExit）
 //  座標: 外観と同じ向き（原点 = ドームの底の円の中心、+z が正面）、単位は m（外観 × SCALE）
+//  広さは外観の 1.5 倍（SCALE = 外観の倍率 3 × 1.5）。入口の大きさはそのまま。歩く速さは外と同じ（outdoorSpeed）
 // ============================================================
 
-const SCALE = 3   // coccolith で外観を置いている倍率（coccolith.js の DOME_SCALE）
+const SCALE = 3 * 1.5   // coccolith で外観を置いている倍率（coccolith.js の DOME_SCALE = 3）の 1.5 倍
 const ARCH = { w: 4, h: 4.5, color: 0xfff1d2 }   // 入口のカマボコ（幅・てっぺんまでの高さ (m)。下は四角、上は半円）
 const ARCH_GAP = 0.4    // 入口を壁から内側へ離す (m)
-const DROP = 1.5, RAMP = 14   // 地面が入口から奥へ下がる量と、下がりきるまでの距離 (m)
+const DROP = 1.5 * 1.5, RAMP = 14 * 1.5   // 地面が入口から奥へ下がる量と、下がりきるまでの距離 (m)。広さに合わせて 1.5 倍
 const WALL_PAD = 0.8    // 壁（地面の高さの線）からさらに離す (m)。壁は内側へ傾いているので
 const SPAWN_IN = 8      // 入ったときの、入口から奥への距離 (m)。後ろのカメラ（6m）が入口の外に出ないくらい
 const EXIT_NEAR = 2.2   // 入口からこの距離 (m) まで来たら外へ出る
@@ -114,7 +115,7 @@ export function createDomeInterior() {
 
   // 明かり：入口のすぐ内側の点の光（入口のほうほど明るく、奥は暗い）と、ごく弱いまわりの光
   //   入口に近すぎると入口のまわりの壁が白く飛ぶので、3m 内側に置く
-  const light = new THREE.PointLight(0xffe6c4, 350, 0, 2)
+  const light = new THREE.PointLight(0xffe6c4, 700, 0, 2)   // 広くした分、奥が暗くなりすぎないよう 350 → 700
   light.position.set(0, ARCH.h * 0.55, Z_ENT - 3)
   scene.add(light)
   scene.add(new THREE.AmbientLight(0xffffff, 0.12))
@@ -133,5 +134,6 @@ export function createDomeInterior() {
     exitDoor,
     atExit: p => p.z > Z_ENT - EXIT_NEAR && Math.abs(p.x) < ARCH.w / 2 + 0.6,
     autoExit: true,
+    outdoorSpeed: true,   // 広いので、歩く速さは外と同じ（バベルの塔と同じ。main.js の SPEED）
   }
 }
