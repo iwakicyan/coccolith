@@ -24,7 +24,7 @@ const COLOR = { wall: 0xa8765f, floor: 0x5b4a40, bg: 0x0b0908 }
 // 地面の跡：動いた所に、少し暗い帯を描いていく（外へ出たら消す）
 //   地面をすっぽり覆う canvas（px 四方）に、STEP m ごとにぼかした丸（直径 WIDTH m、濃さ ALPHA）を重ねる。何度も通ると濃くなり、いちばん濃くて MAX_DARK
 //   canvas を絵にして、地面の少し上に重ねた同じ形の板の透けぐあい（alphaMap）に使う。絵の送り直しは UPLOAD 秒に 1 回まで
-const TRAIL = { px: 1024, width: 0.9, step: 0.12, alpha: 0.16, maxDark: 0.7, color: 0x1a120c, upload: 0.1 }
+const TRAIL = { px: 1024, width: 0.9, step: 0.12, alpha: 0.25, maxDark: 0.85, color: 0x1a120c, upload: 0.1 }
 
 // 多角形（[x, z] の並び）の中か
 function inPoly(poly, x, z) {
