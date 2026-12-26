@@ -2973,4 +2973,19 @@ Promise.race([whenNightEnvReady(), new Promise(r => setTimeout(r, ENV_WAIT_MAX))
   .then(() => setAvatar())   // 前に選んだアバター（Soren なら読み込んでから描き始める）
   .then(() => renderer.compileAsync(scene, camera))
   .catch(() => {})
-  .finally(animate)
+  .finally(() => { animate(); setTimeout(precompileClosetMirror, 1500) })
+
+// クローゼットの鏡（Reflector）は映り込みを別の絵（レンダーターゲット）に描く。絵へ描くときは出力の色空間が画面と違うので、
+// 景色のマテリアルが全部それ用のシェーダーを別に要る。鏡が初めて映った瞬間にそれを一斉に作ると固まるので、
+// 描き始めてから少しして、鏡の絵を描き先にした状態で裏でまとめてコンパイルしておく（compile の同期の部分だけ描き先を切り替える）
+function precompileClosetMirror() {
+  const mirror = closetMirrors[0]?.mirror
+  if (!mirror) return
+  const prev = renderer.getRenderTarget()
+  const shown = mirror.visible
+  mirror.visible = false   // 鏡自身は映り込みに描かない（Reflector も描くときは隠す）
+  renderer.setRenderTarget(mirror.getRenderTarget())
+  renderer.compileAsync(scene, camera).catch(() => {})
+  renderer.setRenderTarget(prev)
+  mirror.visible = shown
+}
