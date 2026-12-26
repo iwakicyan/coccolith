@@ -997,13 +997,17 @@ const GYRO_STILL       = 0.05  // ジャイロの回る速さがこれ (rad/s) �
 // reach: このドアだけ出入りできる距離を変えるとき (m)。なければ DOOR_REACH
 // name: 同じ建物にドアがいくつもあるときの名前（室内の出口の名前と同じ。その出口から出ると、このドアの前に出る）
 // auto: タップしなくても、近づいたら自動で入る（岩のドームのくぼみ）
+// zone: 近づく距離（reach）の代わりに、この四角（owner のローカル XZ の { minX, maxX, minZ, maxZ }）に入ったら出入りできる
 const _doors = colliders.flatMap(o => (o.userData.doors ?? (o.userData.door ? [o.userData.door] : []))
   .map(d => ({ ...d, owner: o }))).map(d => {
-  const { id, name, mesh, local, outward, owner, reach, auto } = d
+  const { id, name, mesh, local, outward, owner, reach, auto, zone } = d
   const pos = local.clone().applyMatrix4(owner.matrixWorld)
   const out = outward.clone().transformDirection(owner.matrixWorld)
   // 出たときはカメラ（後方 8m）が建物に埋まらない距離まで離して立たせる
-  return { id, name, mesh, reach, auto, dir: pos.clone().normalize(), spawnDir: pos.clone().addScaledVector(out, DOOR_EXIT_DIST).normalize(), out }
+  return {
+    id, name, mesh, reach, auto, dir: pos.clone().normalize(), spawnDir: pos.clone().addScaledVector(out, DOOR_EXIT_DIST).normalize(), out,
+    zone, inv: zone ? owner.matrixWorld.clone().invert() : null, rad: pos.length(),   // zone を見るときの、owner のローカルへ戻す行列と高さ（星の中心から）
+  }
 })
 // 近づくとドアのように輪郭が光るだけのもの（入れない。colliders のうち userData.glowSpot = { mesh, local, reach } を持つもの）
 const _glowSpots = colliders.filter(o => o.userData.glowSpot).map(o => {
@@ -1049,8 +1053,18 @@ function hideLoading() {
   }
 }
 
+const _zoneP = new THREE.Vector3()
 function nearDoor() {
-  for (const d of _doors) if (R_C * pDir.angleTo(d.dir) < (d.reach ?? DOOR_REACH)) return d   // reach: ドアごとの距離（奥まったドア）
+  for (const d of _doors) {
+    if (d.zone) {   // 四角の範囲（ドアと同じ半球にいるときだけ）
+      if (pDir.dot(d.dir) <= 0) continue
+      _zoneP.copy(pDir).multiplyScalar(d.rad).applyMatrix4(d.inv)
+      const { minX, maxX, minZ, maxZ } = d.zone
+      if (_zoneP.x >= minX && _zoneP.x <= maxX && _zoneP.z >= minZ && _zoneP.z <= maxZ) return d
+      continue
+    }
+    if (R_C * pDir.angleTo(d.dir) < (d.reach ?? DOOR_REACH)) return d   // reach: ドアごとの距離（奥まったドア）
+  }
   return null
 }
 

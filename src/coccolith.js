@@ -30,7 +30,7 @@ import { createJihanki } from '../my-3d-parts/landmark/jihanki.js'
 import { createBenchInstances, BENCH_BOUNDS } from '../my-3d-parts/landmark/bench.js'
 import { createYane, YANE_BEAM_ANGLE, YANE_POST_BOTTOM } from '../my-3d-parts/landmark/yane.js'
 import { createMujin } from '../my-3d-parts/landmark/mujin.js'
-import { createDome, DENT_DOOR_Z } from '../my-3d-parts/landmark/dome.js'
+import { createDome, DENT_DOOR_Z, DENT_HALF_W, DENT_BACK, DENT_ENTER_Z } from '../my-3d-parts/landmark/dome.js'
 import { createCloset } from '../my-3d-parts/parts/closet.js'
 import { mergeStatic } from '../my-3d-parts/parts/mergeStatic.js'
 import { addDoorGlow, addGroundGlow, addArchDoorGlow, addShapeDoorGlow } from './doorGlow.js'
@@ -1275,8 +1275,11 @@ export function createCoccolith({ renderer = null } = {}) {
     dome.rotation.y = headingTo(wrapper, lat, lon + dDeg / Math.cos(THREE.MathUtils.degToRad(lat)))   // 西（lon+）へ向ける
     landmarkShadow(dome, wrapper)
     // くぼみの中へ入るドア（当たり判定の多角形の切り込みの中）。近づくと自動で暗転して洞窟の中へ（main.js の auto、室内は src/interiors/dome.js）
-    //   光る扉はない（mesh: null）。reach は 1.5m（切り込みに 2〜3m 入った所）
-    dome.userData.door = { id: 'dome', mesh: null, local: new THREE.Vector3(0, 0, DENT_DOOR_Z), outward: new THREE.Vector3(0, 0, 1), reach: 1.5, auto: true }
+    //   光る扉はない（mesh: null）。入る範囲 zone は切り込みの幅いっぱいの四角（切り込みに 2〜3m 入った所から奥。ドームのローカル座標）
+    dome.userData.door = {
+      id: 'dome', mesh: null, local: new THREE.Vector3(0, 0, DENT_DOOR_Z), outward: new THREE.Vector3(0, 0, 1), auto: true,
+      zone: { minX: -DENT_HALF_W, maxX: DENT_HALF_W, minZ: DENT_BACK - 1, maxZ: DENT_ENTER_Z },
+    }
     colliders.push(dome)
   }
 
