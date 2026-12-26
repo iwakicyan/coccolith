@@ -6,6 +6,7 @@ import * as THREE from 'three'
 //    動いている間：動く方へ体を向けて、速さに合わせて歩く・走る。止まると親の正面へ向き直る
 //    ベンチに吸い付いている間：ベンチの手前の縁に、親の向きに近いほうを向いて座る
 //    LIE_TIME 秒動かずにいると寝そべる（動くとすぐ起きる。寝ている間に視点を回しても体は回らない）。主観なら視界も横になる（lieView）
+//    toggleLie() ですぐ寝そべる・起きる（main.js の L キー）。寝てはいけない所・動いている間・座っている間は寝ない
 // ============================================================
 
 const HEIGHT    = 2.5    // 身長 (m)
@@ -94,6 +95,9 @@ export async function createSorenAvatar({ parent, parentScale }) {
     if (lieK < 0.001) lieK = 0
   }
 
+  // すぐ寝そべる（寝ていれば起きる）。寝てよいかは次の update で決める（だめならそのまま立っている）
+  function toggleLie() { still = motion.current === 'lie' ? 0 : LIE_TIME }
+
   // 主観カメラ：寝そべっているあいだは、目を頭の高さへ下げて、視界を頭と同じだけ傾ける（右が下）。向きを決めたあとに呼ぶ
   function lieView(camera) {
     if (!lieK) return
@@ -116,5 +120,5 @@ export async function createSorenAvatar({ parent, parentScale }) {
     return ray.distanceSqToPoint(_v) < HEAD.r * HEAD.r
   }
 
-  return { group, meshes: S.meshes, hands: S.hands, scale: S.scale, motion, update, reset, hitHead, lieView }
+  return { group, meshes: S.meshes, hands: S.hands, scale: S.scale, motion, update, reset, hitHead, lieView, toggleLie }
 }

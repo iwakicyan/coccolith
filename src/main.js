@@ -1330,7 +1330,7 @@ window.addEventListener('keydown', e => {
     e.preventDefault()
     return
   }
-  if (e.code === 'KeyL' && !e.repeat) toggleSabLight()
+  if (e.code === 'KeyL' && !e.repeat) { if (sorenOn) soren.toggleLie(); else toggleSabLight() }   // Soren のときは寝そべる・起きる（ライトは頭のタップで）
   if ((e.code === 'ArrowLeft' || e.code === 'ArrowRight') && interior && firstPerson) {
     if (!e.repeat) stepPicture(e.code === 'ArrowLeft' ? -1 : 1)
     e.preventDefault()
