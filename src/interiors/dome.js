@@ -21,6 +21,10 @@ const WALL_PAD = 0.8    // 壁（地面の高さの線）からさらに離す (
 const SPAWN_IN = 8      // 入ったときの、入口から奥への距離 (m)。後ろのカメラ（6m）が入口の外に出ないくらい
 const EXIT_NEAR = 2.2   // 入口からこの距離 (m) まで来たら外へ出る
 const COLOR = { wall: 0xa8765f, floor: 0x5b4a40, bg: 0x0b0908 }
+// 地面の跡：動いた所に、少し暗い帯を描いていく（外へ出たら消す）
+//   地面をすっぽり覆う canvas（px 四方）に、STEP m ごとにぼかした丸（直径 WIDTH m、濃さ ALPHA）を重ねる。何度も通ると濃くなり、いちばん濃くて MAX_DARK
+//   canvas を絵にして、地面の少し上に重ねた同じ形の板の透けぐあい（alphaMap）に使う。絵の送り直しは UPLOAD 秒に 1 回まで
+const TRAIL = { px: 1024, width: 0.9, step: 0.12, alpha: 0.16, maxDark: 0.7, color: 0x1a120c, upload: 0.1 }
 
 // 多角形（[x, z] の並び）の中か
 function inPoly(poly, x, z) {
@@ -72,6 +76,39 @@ export function createDomeInterior() {
   }
   const Z_ENT = zWall - ARCH_GAP
 
+  // 地面の跡（TRAIL）。canvas は黒で塗りつぶし、通った所を白くする（alphaMap は明るさを透けぐあいに使う）
+  const trail = { canvas: null, ctx: null, tex: null, half: 1, mesh: null, last: null, dirty: false, wait: 0 }
+  function clearTrail() {
+    trail.ctx.globalCompositeOperation = 'source-over'
+    trail.ctx.fillStyle = '#000'
+    trail.ctx.fillRect(0, 0, TRAIL.px, TRAIL.px)
+    trail.tex.needsUpdate = true
+    trail.last = null
+    trail.dirty = false
+  }
+  function stamp(x, z) {
+    const k = TRAIL.px / (trail.half * 2), cx = (x + trail.half) * k, cz = (z + trail.half) * k, r = TRAIL.width / 2 * k
+    const gr = trail.ctx.createRadialGradient(cx, cz, 0, cx, cz, r)
+    gr.addColorStop(0, `rgba(255,255,255,${TRAIL.alpha})`)
+    gr.addColorStop(0.6, `rgba(255,255,255,${TRAIL.alpha * 0.7})`)
+    gr.addColorStop(1, 'rgba(255,255,255,0)')
+    trail.ctx.fillStyle = gr
+    trail.ctx.fillRect(cx - r, cz - r, r * 2, r * 2)
+  }
+  // 毎フレーム：前に描いた所から STEP m 以上動いたら、その間に STEP ごとに丸を描く
+  function updateTrail(pos, dt) {
+    if (!trail.last) { trail.last = { x: pos.x, z: pos.z }; stamp(pos.x, pos.z); trail.dirty = true }
+    const dx = pos.x - trail.last.x, dz = pos.z - trail.last.z, d = Math.hypot(dx, dz)
+    if (d >= TRAIL.step) {
+      const n = Math.floor(d / TRAIL.step)
+      for (let i = 1; i <= n; i++) stamp(trail.last.x + dx * i * TRAIL.step / d, trail.last.z + dz * i * TRAIL.step / d)
+      trail.last.x += dx * n * TRAIL.step / d; trail.last.z += dz * n * TRAIL.step / d
+      trail.dirty = true
+    }
+    trail.wait -= dt
+    if (trail.dirty && trail.wait <= 0) { trail.tex.needsUpdate = true; trail.dirty = false; trail.wait = TRAIL.upload }
+  }
+
   // 地面：入口から奥へなだらかに下がる
   const floorAt = (x, z) => {
     const t = THREE.MathUtils.clamp((Z_ENT - z) / RAMP, 0, 1)
@@ -96,6 +133,21 @@ export function createDomeInterior() {
     for (let i = 0; i < p.count; i++) uv.setXY(i, p.getX(i), p.getZ(i))
     const tex = floorTexture(COLOR.floor)
     scene.add(new THREE.Mesh(g, new THREE.MeshLambertMaterial({ map: tex, bumpMap: tex, bumpScale: BABEL_FLOOR_TEX.bump })))
+
+    // 地面の跡（TRAIL）を描く板：地面と同じ形で、UV は地面を覆う canvas の位置（x, z を -half〜half → 0〜1）
+    const tg = g.clone(), tuv = tg.attributes.uv
+    for (let i = 0; i < p.count; i++) tuv.setXY(i, (p.getX(i) + half) / (half * 2), 1 - (p.getZ(i) + half) / (half * 2))
+    trail.canvas = document.createElement('canvas')
+    trail.canvas.width = trail.canvas.height = TRAIL.px
+    trail.ctx = trail.canvas.getContext('2d')
+    trail.tex = new THREE.CanvasTexture(trail.canvas)
+    trail.half = half
+    trail.mesh = new THREE.Mesh(tg, new THREE.MeshBasicMaterial({
+      color: TRAIL.color, alphaMap: trail.tex, transparent: true, opacity: TRAIL.maxDark, depthWrite: false,
+      polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1,   // 地面より手前に描く
+    }))
+    scene.add(trail.mesh)
+    clearTrail()
   }
 
   // 入口のカマボコ：光る板（光を受けない色）。原点 = 下の真ん中、表は洞窟の内側（-z）
@@ -139,6 +191,8 @@ export function createDomeInterior() {
     exitDoor,
     atExit: p => p.z > Z_ENT - EXIT_NEAR && Math.abs(p.x) < ARCH.w / 2 + 0.6,
     autoExit: true,
+    update: updateTrail,   // 動いた所に地面の跡を描く
+    onExit: clearTrail,    // 外へ出たら跡を消す（次に入ったときはまっさら）
     outdoorSpeed: true,   // 広いので、歩く速さは外と同じ（バベルの塔と同じ。main.js の SPEED）
   }
 }

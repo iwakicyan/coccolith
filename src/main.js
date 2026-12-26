@@ -1915,6 +1915,7 @@ function updateInterior(dt, now, joyYaw, joyPitch, gyroD) {
   const iSeat = !iMoving && def.seats ? def.seatAt(iPos.x, iPos.z) : null
   def.resolve(iPos, INTERIOR_BODY_R, SAB_HEIGHT)
   iPos.y = def.floorAt(iPos.x, iPos.z, iPos.y)
+  def.update?.(iPos, dt)   // 室内ごとの毎フレームの処理（洞窟の地面の跡など）
   if (def.autoExit && !transitioning) { const ex = def.atExit(iPos); if (ex) exitInterior(ex) }   // 出口まで来たら自動で外へ（洞窟）
 
   if (Math.abs(pitchIn) > 0.01) {
