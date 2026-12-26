@@ -952,6 +952,7 @@ const INTERIORS = {
   sshall: () => import('./interiors/sshall.js').then(m => m.createSShallInterior()),
   babel: () => import('./interiors/babel.js').then(m => m.createBabelInterior()),
   tou: () => import('./interiors/tou.js').then(m => m.createTouInterior()),
+  dome: () => import('./interiors/dome.js').then(m => m.createDomeInterior()),   // 岩のドームの洞窟（ドアは auto：近づくと自動で入る）
   // モデルルーム 10 棟（door の id は showroom-<スタイル>。src/interiors/showroom.js がスタイルの部屋を作る）
   ...Object.fromEntries(SHOWROOM_STYLES.map(st => [`showroom-${st.id}`, () => import('./interiors/showroom.js').then(m => m.createShowroomInterior(st.id))])),
 }
@@ -988,13 +989,14 @@ const GYRO_STILL       = 0.05  // ジャイロの回る速さがこれ (rad/s) �
 // 外のドア（colliders のうち userData.door、またはいくつもあるときは userData.doors を持つもの）。位置は球面上の方向で持つ
 // reach: このドアだけ出入りできる距離を変えるとき (m)。なければ DOOR_REACH
 // name: 同じ建物にドアがいくつもあるときの名前（室内の出口の名前と同じ。その出口から出ると、このドアの前に出る）
+// auto: タップしなくても、近づいたら自動で入る（岩のドームのくぼみ）
 const _doors = colliders.flatMap(o => (o.userData.doors ?? (o.userData.door ? [o.userData.door] : []))
   .map(d => ({ ...d, owner: o }))).map(d => {
-  const { id, name, mesh, local, outward, owner, reach } = d
+  const { id, name, mesh, local, outward, owner, reach, auto } = d
   const pos = local.clone().applyMatrix4(owner.matrixWorld)
   const out = outward.clone().transformDirection(owner.matrixWorld)
   // 出たときはカメラ（後方 8m）が建物に埋まらない距離まで離して立たせる
-  return { id, name, mesh, reach, dir: pos.clone().normalize(), spawnDir: pos.clone().addScaledVector(out, DOOR_EXIT_DIST).normalize(), out }
+  return { id, name, mesh, reach, auto, dir: pos.clone().normalize(), spawnDir: pos.clone().addScaledVector(out, DOOR_EXIT_DIST).normalize(), out }
 })
 // 近づくとドアのように輪郭が光るだけのもの（入れない。colliders のうち userData.glowSpot = { mesh, local, reach } を持つもの）
 const _glowSpots = colliders.filter(o => o.userData.glowSpot).map(o => {
@@ -1913,6 +1915,7 @@ function updateInterior(dt, now, joyYaw, joyPitch, gyroD) {
   const iSeat = !iMoving && def.seats ? def.seatAt(iPos.x, iPos.z) : null
   def.resolve(iPos, INTERIOR_BODY_R, SAB_HEIGHT)
   iPos.y = def.floorAt(iPos.x, iPos.z, iPos.y)
+  if (def.autoExit && !transitioning) { const ex = def.atExit(iPos); if (ex) exitInterior(ex) }   // 出口まで来たら自動で外へ（洞窟）
 
   if (Math.abs(pitchIn) > 0.01) {
     const d = PITCH_SPD * dt * Math.max(-1, Math.min(1, pitchIn))
@@ -2782,6 +2785,7 @@ function animate() {
 
     benchSnap(dt, Math.abs(fbIn) > 0.01 || Math.abs(lrIn) > 0.01 || swAdv !== 0)   // ベンチの上では真ん中へ少し吸い付き、低くなる
     resolveColliders()
+    { const d = nearDoor(); if (d?.auto && !transitioning) enterInterior(d) }   // 近づいたら自動で入るドア
     rasenKeepInside()
     for (const ride of rides) ride.collide?.(pDir, COLLIDER_MARGIN + SAB_BODY_R)   // gondeer のティアラ（橋の手すりと同じ余白）
 
