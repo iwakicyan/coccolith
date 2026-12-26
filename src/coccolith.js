@@ -1260,10 +1260,13 @@ export function createCoccolith({ renderer = null } = {}) {
 
   // --- ランドマーク: 岩のドーム (lat=41.0, lon=88.0) ------------
   // 正面（くぼみのある側・ローカル +Z）を西へ向ける。ユーザーの言う「西」は lon が増える向き（コンパスの W とは逆）
-  // 部品のままの大きさ（1 = 1m、幅約 12m・高さ約 6.7m）。底のふちは部品の中で 0.52m 沈めてある
+  // 部品（1 = 1m、幅約 12m・高さ約 6.7m）の DOME_SCALE 倍。底のふちは部品の中で 0.52m（5 倍で 2.6m）沈めてある
+  //   5 倍で幅約 60m になり、星の丸みで端の地面は中心より約 1.2m 下がるが、沈めてある分で浮かない
   {
+    const DOME_SCALE = 5
     const wrapper = new THREE.Group()
     const dome = createDome()
+    dome.scale.setScalar(DOME_SCALE)   // 当たり判定（footprint の円）も一緒に 5 倍になる（main.js が拡大を掛ける）
     wrapper.add(dome)
     placeOnSurface(group, wrapper, 41.0, 88.0, R_C + LAND_LIFT + hillLiftAt(...dirOf(41.0, 88.0).toArray()))
     const dDeg = THREE.MathUtils.radToDeg(1 / (R_C + LAND_LIFT))   // 1m ぶんの角度
