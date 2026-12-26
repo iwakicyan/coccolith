@@ -1258,7 +1258,7 @@ export function createCoccolith({ renderer = null } = {}) {
   landmarkShadow(hoisun, hoisunWrapper)   // 影は受けない。昼の側（x > 0）なので影は落とす
   colliders.push(...hoisun.userData.colliders)
 
-  // --- ランドマーク: 岩のドーム (lat=41.0, lon=88.0) ------------
+  // --- ランドマーク: 岩のドーム (lat=41.0, lon=88.0 から東へ 4m・南へ 2m) ------------
   // 正面（くぼみのある側・ローカル +Z）を西へ向ける。ユーザーの言う「西」は lon が増える向き（コンパスの W とは逆）
   // 部品（1 = 1m、幅約 12m・高さ約 6.7m）の DOME_SCALE 倍。底のふちは部品の中で 0.52m（3 倍で 1.56m）沈めてある
   //   3 倍で幅約 36m になり、星の丸みで端の地面は中心より約 0.4m 下がるが、沈めてある分で浮かない
@@ -1268,9 +1268,11 @@ export function createCoccolith({ renderer = null } = {}) {
     const dome = createDome()
     dome.scale.setScalar(DOME_SCALE)   // 当たり判定（footprint の円）も一緒に DOME_SCALE 倍になる（main.js が拡大を掛ける）
     wrapper.add(dome)
-    placeOnSurface(group, wrapper, 41.0, 88.0, R_C + LAND_LIFT + hillLiftAt(...dirOf(41.0, 88.0).toArray()))
+    // lat 41・lon 88 から東（lon が減る向き）へ 4m・南へ 2m ずらす
     const dDeg = THREE.MathUtils.radToDeg(1 / (R_C + LAND_LIFT))   // 1m ぶんの角度
-    dome.rotation.y = headingTo(wrapper, 41.0, 88.0 + dDeg / Math.cos(THREE.MathUtils.degToRad(41.0)))   // 西（lon+）へ向ける
+    const lat = 41.0 - 2 * dDeg, lon = 88.0 - 4 * dDeg / Math.cos(THREE.MathUtils.degToRad(41.0))
+    placeOnSurface(group, wrapper, lat, lon, R_C + LAND_LIFT + hillLiftAt(...dirOf(lat, lon).toArray()))
+    dome.rotation.y = headingTo(wrapper, lat, lon + dDeg / Math.cos(THREE.MathUtils.degToRad(lat)))   // 西（lon+）へ向ける
     landmarkShadow(dome, wrapper)
     colliders.push(dome)
   }
