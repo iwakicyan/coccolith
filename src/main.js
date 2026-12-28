@@ -495,7 +495,7 @@ flatCloudGroups.push(confettiCloud)
 const fpConfetti = createFpConfetti({ scene })
 
 // --- 雲生き物 (kummo × 3, gummo × 3) -------------------------
-// 軌道: 球面上のランダム軸を周回、平雲と同高度・同速域
+// 軌道: 球面上のランダム軸を周回、平雲と同高度・平雲の半分の速さ
 // 向き: local +X → 進行方向 (接線 = axis × 惑星法線)
 //        local +Y → 惑星外向き (法線)
 const CREATURE_H = FLAT_CLOUD_H
@@ -525,7 +525,7 @@ const creatures = [
   createGummo, createGummo, createGummo,
 ].map(factory => {
   const axis  = randomSphereVec()
-  const speed = 0.000575 + Math.random() * 0.000175   // 平雲と同速域
+  const speed = (0.000575 + Math.random() * 0.000175) / 2   // 平雲の半分の速さ
   const angle = Math.random() * Math.PI * 2           // 惑星上ランダム初期位置
   const mesh  = mergeStatic(shareMaterials(factory()))   // 動くのは全体だけなので、同じ見た目のパーツを 1 メッシュにまとめる
   mesh.scale.setScalar(6)
