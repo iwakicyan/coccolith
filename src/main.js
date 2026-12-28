@@ -39,6 +39,7 @@ import { toLambert, ignoreSun, shareEmissiveVColor } from './lambert.js'
 import { createLightHeads } from './lightHeads.js'
 import { createPixelSpriteWalkers, createPixelSpriteFlyers, WATCH_DIST as SPRITE_WATCH_DIST } from './pixelSprite.js'
 import { createBluedogWalkers } from './bluedog.js'
+import { createBaibaiWalkers } from './baibai.js'
 import { createSneakerWalkers } from './sneaker.js'
 import { createAwadamaFloaters } from './awadama.js'
 import { createEbidoriFloaters } from './ebidori.js'
@@ -2167,6 +2168,14 @@ const bluedogs = createBluedogWalkers({
   waterLevel: R_OCEAN + TIDE_SHIFT, spawn: { dir: pDir, fwd: pFwd },
 })
 
+// baibai（my-3d-parts/parts/baibai.js の 3D モデル。baibai.js）: 高さ 1m、開くたびに陸のランダムな地点に白 6 匹・ピンク 6 匹を出して、ゆっくり歩き回らせる
+const baibais = createBaibaiWalkers({
+  scene, count: 12, height: 1, speed: 0.35, radius: R_C,
+  getGround: groundAt,
+  waterLevel: R_OCEAN + TIDE_SHIFT,
+  variantOf: i => i % 2 ? 'pink' : 'white',
+})
+
 // ゆっくり進む岩（wanderRocks.js）: 星のランダムな場所に 50 個置き、それぞれ大円に沿って 1〜2cm/s で進める。場所は端末の時計で決める
 // 地面は乗りものを含まない地形（baseTerrainMeshes）で測る。建物（colliders）は囲む円のふちに沿って回り込む
 const wanderRocks = createWanderRocks({
@@ -3012,6 +3021,7 @@ function animate() {
     sabForSprites.dir = pDir; sabForSprites.fwd = pFwd; sabForSprites.kan = !!held.kan; sabForSprites.still = sabStillT > SAB_STILL_TIME
     for (const w of spriteWalkers) w.update(dt, camera, sabForSprites)
     bluedogs.update(dt)
+    baibais.update(dt)
     sneakers.update(dt)
     wanderRocks.update(Date.now())
     awadamas.update(dt, pDir)
