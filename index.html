@@ -167,6 +167,9 @@
       #compass { top: 36px; }
       #jump    { top: 101px; }
     }
+    /* 室内ではコンパスを隠す（main.js で hidden）ので、JUMP をコンパスのあった高さへ上げる */
+    #compass[hidden] + #jump { top: 10px; }
+    @media (max-width: 500px) { #compass[hidden] + #jump { top: 36px; } }
     #jump button {
       padding: 0 8px; background: rgba(0,0,0,0.25);
       border: 1px solid rgba(255,255,255,0.35); border-radius: 10px;
