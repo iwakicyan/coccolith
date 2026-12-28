@@ -59,8 +59,8 @@ const vertexShader = /* glsl */ `
     gl_PointSize = size * shrink * uPixel / -mv.z;
   }
 `
-// 点の四角の中に、傾けた長方形（縦長の紙）を描く。横幅は回転で伸び縮み、裏返る途中は少し暗く
-const fragmentShader = /* glsl */ `
+// 点の四角の中に、傾けた長方形（縦長の紙）を描く。横幅は回転で伸び縮み、裏返る途中は少し暗く（fpConfetti.js でも使う）
+export const fragmentShader = /* glsl */ `
   varying vec3 vColor;
   varying float vSpin;
   varying float vTilt;
