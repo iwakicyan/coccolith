@@ -496,13 +496,13 @@ flatCloudGroups.push(confettiCloud)
 const fpConfetti = createFpConfetti({ scene })
 
 // --- 雲生き物 (kummo × 3, gummo × 3, 羊雲 × 3) -------------------------
-// 羊雲（kummo の亜種。my-3d-parts/parts/hitsujigumo.js）は kummo の HITSUJIGUMO_SCALE 倍の大きさで、陸地のいちばん上から HITSUJIGUMO_ALT (m) の高さを飛ぶ
+// 羊雲（kummo の亜種。my-3d-parts/parts/hitsujigumo.js）は全長 HITSUJIGUMO_LENGTH (m) で、陸地のいちばん上から HITSUJIGUMO_ALT (m) の高さを飛ぶ
 // 軌道: 球面上のランダム軸を周回、平雲と同高度・平雲の半分の速さ
 // 向き: local +X → 進行方向 (接線 = axis × 惑星法線)
 //        local +Y → 惑星外向き (法線)
 const CREATURE_H = FLAT_CLOUD_H
 const CREATURE_SCALE = 6                                   // kummo・gummo の大きさ（モデル単位 → m）
-const HITSUJIGUMO_SCALE = 3, HITSUJIGUMO_ALT = 60
+const HITSUJIGUMO_LENGTH = 60, HITSUJIGUMO_ALT = 60
 
 // 色・種類などが同じマテリアルを 1 つにそろえる（パーツごとに作ったマテリアルを mergeStatic でまとめられるように）
 function shareMaterials(root) {
@@ -526,13 +526,14 @@ function randomSphereVec() {
 
 const creatures = [
   ...[createKummo, createKummo, createKummo, createGummo, createGummo, createGummo].map(factory => ({ factory, h: CREATURE_H, scale: CREATURE_SCALE })),
-  ...[createHitsujigumo, createHitsujigumo, createHitsujigumo].map(factory => ({ factory, h: R_C + LAND_LIFT + HITSUJIGUMO_ALT, scale: CREATURE_SCALE * HITSUJIGUMO_SCALE })),
-].map(({ factory, h, scale }) => {
+  ...[createHitsujigumo, createHitsujigumo, createHitsujigumo].map(factory => ({ factory, h: R_C + LAND_LIFT + HITSUJIGUMO_ALT, length: HITSUJIGUMO_LENGTH })),
+].map(({ factory, h, scale, length }) => {
   const axis  = randomSphereVec()
   const speed = (0.000575 + Math.random() * 0.000175) / 2   // 平雲の半分の速さ
   const angle = Math.random() * Math.PI * 2           // 惑星上ランダム初期位置
   const mesh  = mergeStatic(shareMaterials(factory()))   // 動くのは全体だけなので、同じ見た目のパーツを 1 メッシュにまとめる
-  mesh.scale.setScalar(scale)
+  // length があれば、前後（z）の長さがその m になる倍率にする
+  mesh.scale.setScalar(length ? length / new THREE.Box3().setFromObject(mesh).getSize(new THREE.Vector3()).z : scale)
   scene.add(mesh)
   return { axis, angle, speed, mesh, h }
 })
