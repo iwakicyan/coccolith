@@ -15,8 +15,8 @@ import { KAMIHIKOUKI_COLORS } from '../my-3d-parts/parts/kamihikouki.js'
 // ============================================================
 
 const RADIUS    = 80                     // 降らせる円の半径 (m)
-const COUNT     = 6700                   // 紙吹雪の枚数（円の中にこれだけ）。降る高さが倍近くになったので、見える濃さが前（高さ 22m で 7000）の半分になる数
-const TOP       = 45                     // 出る高さ（足元の地面から m）
+const COUNT     = 5000                   // 紙吹雪の枚数（円の中にこれだけ）
+const TOP       = 60                     // 出る高さ（足元の地面から m）
 const FLOOR     = -3                     // 消える高さ（坂の下でも地面まで届くように少し下まで）
 const FALL      = [1.2, 2.0]             // 降る速さ (m/s)
 const SIZE      = [0.3, 0.5]             // 紙の大きさ (m)
