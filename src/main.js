@@ -2168,9 +2168,9 @@ const bluedogs = createBluedogWalkers({
   waterLevel: R_OCEAN + TIDE_SHIFT, spawn: { dir: pDir, fwd: pFwd },
 })
 
-// baibai（my-3d-parts/parts/baibai.js の 3D モデル。baibai.js）: 高さ 1m、開くたびに陸のランダムな地点に白 6 匹・ピンク 6 匹を出して、ゆっくり歩き回らせる
+// baibai（my-3d-parts/parts/baibai.js の 3D モデル。baibai.js）: 高さ 1.2m、開くたびに陸のランダムな地点に白 10 匹・ピンク 10 匹を出して、ゆっくり歩き回らせる
 const baibais = createBaibaiWalkers({
-  scene, count: 12, height: 1, speed: 0.35, radius: R_C,
+  scene, count: 20, height: 1.2, speed: 0.35, radius: R_C,
   getGround: groundAt,
   waterLevel: R_OCEAN + TIDE_SHIFT,
   variantOf: i => i % 2 ? 'pink' : 'white',
