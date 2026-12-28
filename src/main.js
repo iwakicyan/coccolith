@@ -491,7 +491,7 @@ flatCloudGroups.push(snowCloud)
 // --- 紙吹雪の雲 × 1（雪雲と同じ形。別のランダムな軌道で、紙ヒコーキと同じ 3 色の紙吹雪が降る）---
 const confettiCloud = createConfettiCloud({ scene })
 flatCloudGroups.push(confettiCloud)
-// 主観の紙吹雪（スポーン地点の工場の裏に 100 コインを入れたあと、屋外の主観のときだけ sabちゃんのまわり半径 80m に降る。fpConfetti.js）
+// 紙吹雪（スポーン地点の工場の裏に 100 コインを入れたあと、屋外（俯瞰でない）で sabちゃんのまわり半径 80m に降る。fpConfetti.js）
 const fpConfetti = createFpConfetti({ scene })
 
 // --- 雲生き物 (kummo × 3, gummo × 3) -------------------------
@@ -1493,14 +1493,12 @@ for (const j of jihankis) {
 }
 
 // スポーン地点の工場（hokkyoku）の裏の投入口：近づくと口が点滅し、FACTORY_PRICE 枚まとめて入れられる（タップ・Enter・HUD のコインのドラッグ）
-//   入れるとコインが回り終えたところで暗転し、真っ暗の間に煙突の煙を緑・青・オレンジにして、屋外の主観のとき紙吹雪が降るようにする
-//   一度入れたら次に開いたときもそのまま（localStorage。撮影モードでは読まず、残さない）。入れたあとは口は光らない
+//   入れるとコインが回り終えたところで暗転し、真っ暗の間に煙突の煙を緑・青・オレンジにして、屋外（俯瞰でない）で紙吹雪が降るようにする
+//   開き直すと元に戻る（入れる前の白い煙・紙吹雪なし）。入れたあとは口は光らない
 //   持っている枚数が足りないときも口は点滅するが、入れられない
 const FACTORY_PRICE = 100
-const FACTORY_KEY = 'coccolith.factoryParty'
 const FACTORY_REACH = 4   // 裏の面の 3m 外の点から、この距離 (m) まで近づくと点滅する
 let factoryParty = false, factoryPaying = false
-if (!shotMode) try { factoryParty = localStorage.getItem(FACTORY_KEY) === '1' } catch { /* 読めなければまだ */ }
 const factoryBack = hokkyoku.userData.back
 hokkyoku.updateWorldMatrix(true, false)
 _glowSpots.push({
@@ -1524,9 +1522,7 @@ function setFactoryParty() {
   factoryParty = true
   factoryPaying = false
   hokkyoku.userData.setSmokeColorful(true)
-  if (!shotMode) try { localStorage.setItem(FACTORY_KEY, '1') } catch { /* 残せなくても今回は続く */ }
 }
-if (factoryParty) hokkyoku.userData.setSmokeColorful(true)
 
 // HUD のコイン数をつかんでコイン箱・自販機の投入口か板の紙へドラッグすると、1 枚入れられる（coinDrop.js）
 const coinDrop = createCoinDrop({
@@ -2688,7 +2684,7 @@ function animate() {
   if (now - prev < FRAME_MS - 4) return
   const dt  = Math.min((now - prev) / 1000, 0.05)
   prev = now
-  fpConfetti.points.visible = false   // 屋外の主観のときだけ、下の主観カメラのところで見せる
+  fpConfetti.points.visible = false   // 屋外（俯瞰でない）のときだけ、下のカメラのところで見せる
   const k30 = dt * TARGET_FPS   // 30fps のときの 1 フレームぶんを 1 とした進み（下の速さは 30fps で 1 フレームあたりの値）
 
   for (const c of closets) c.userData.update(dt)   // クローゼットの扉
@@ -2911,7 +2907,6 @@ function animate() {
       camera.up.copy(pDir)
       camera.lookAt(_lookTarget)
       if (sorenOn) soren.lieView(camera)
-      fpConfetti.update(now / 1000, camera, renderer, pDir, groundH, factoryParty)
     } else {
       // --- 3人称カメラ ---
       // pitch を仰角オフセットとして使用（上限・下限クランプ）
@@ -2924,6 +2919,7 @@ function animate() {
       camera.lookAt(_lookTarget.copy(sabPos).addScaledVector(pDir, -SAB_FOOT_OFFSET * 0.4))
       camera.rotateX(CAM_LIFT)   // 見上げて sabちゃんを画面下寄りに
     }
+    fpConfetti.update(now / 1000, camera, renderer, pDir, groundH, factoryParty)
   }
 
   // 主観→俯瞰のカット中は、いつもの位置からカメラを真上（惑星の外向き）へ上げる。向きはそのまま
