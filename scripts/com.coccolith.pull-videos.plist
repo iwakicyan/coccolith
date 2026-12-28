@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.coccolith.pull-videos</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/bin/zsh</string>
+    <string>/Users/cyan/dev/coccolith/scripts/pull-videos.sh</string>
+  </array>
+  <!-- 毎朝 9:00（投稿は 7 時台）。スリープ中だった場合は起きたときに実行される -->
+  <key>StartCalendarInterval</key>
+  <dict>
+    <key>Hour</key>
+    <integer>9</integer>
+    <key>Minute</key>
+    <integer>0</integer>
+  </dict>
+  <!-- ログイン時にも一度走らせて、電源オフだった日の分を拾う -->
+  <key>RunAtLoad</key>
+  <true/>
+  <key>StandardOutPath</key>
+  <string>/Users/cyan/Movies/coccolith/pull.log</string>
+  <key>StandardErrorPath</key>
+  <string>/Users/cyan/Movies/coccolith/pull.log</string>
+</dict>
+</plist>
