@@ -502,7 +502,7 @@ const fpConfetti = createFpConfetti({ scene })
 //        local +Y → 惑星外向き (法線)
 const CREATURE_H = FLAT_CLOUD_H
 const CREATURE_SCALE = 6                                   // kummo・gummo の大きさ（モデル単位 → m）
-const HITSUJIGUMO_LENGTH = 60, HITSUJIGUMO_ALT = 70
+const HITSUJIGUMO_LENGTH = 60, HITSUJIGUMO_ALT = 70, HITSUJIGUMO_SPEED = 0.5   // SPEED：kummo・gummo に対する速さ
 
 // 色・種類などが同じマテリアルを 1 つにそろえる（パーツごとに作ったマテリアルを mergeStatic でまとめられるように）
 function shareMaterials(root) {
@@ -526,10 +526,10 @@ function randomSphereVec() {
 
 const creatures = [
   ...[createKummo, createKummo, createKummo, createGummo, createGummo, createGummo].map(factory => ({ factory, h: CREATURE_H, scale: CREATURE_SCALE })),
-  ...[createHitsujigumo, createHitsujigumo, createHitsujigumo].map(factory => ({ factory, h: R_C + LAND_LIFT + HITSUJIGUMO_ALT, length: HITSUJIGUMO_LENGTH })),
-].map(({ factory, h, scale, length }) => {
+  ...[createHitsujigumo, createHitsujigumo, createHitsujigumo].map(factory => ({ factory, h: R_C + LAND_LIFT + HITSUJIGUMO_ALT, length: HITSUJIGUMO_LENGTH, pace: HITSUJIGUMO_SPEED })),
+].map(({ factory, h, scale, length, pace = 1 }) => {
   const axis  = randomSphereVec()
-  const speed = (0.000575 + Math.random() * 0.000175) / 2   // 平雲の半分の速さ
+  const speed = (0.000575 + Math.random() * 0.000175) / 2 * pace   // 平雲の半分の速さ（羊雲はさらに pace 倍）
   const angle = Math.random() * Math.PI * 2           // 惑星上ランダム初期位置
   const mesh  = mergeStatic(shareMaterials(factory()))   // 動くのは全体だけなので、同じ見た目のパーツを 1 メッシュにまとめる
   // length があれば、前後（z）の長さがその m になる倍率にする
