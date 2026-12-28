@@ -502,7 +502,7 @@ const fpConfetti = createFpConfetti({ scene })
 //        local +Y → 惑星外向き (法線)
 const CREATURE_H = FLAT_CLOUD_H
 const CREATURE_SCALE = 6                                   // kummo・gummo の大きさ（モデル単位 → m）
-const HITSUJIGUMO_LENGTH = 60, HITSUJIGUMO_ALT = 60
+const HITSUJIGUMO_LENGTH = 60, HITSUJIGUMO_ALT = 70
 
 // 色・種類などが同じマテリアルを 1 つにそろえる（パーツごとに作ったマテリアルを mergeStatic でまとめられるように）
 function shareMaterials(root) {
