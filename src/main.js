@@ -51,6 +51,7 @@ import { createSwipeWalk } from './swipeWalk.js'
 import { createMoveGuide } from './moveGuide.js'
 import * as sfx from './sfx.js'
 import { createSparkleFountain } from './sparkleFountain.js'
+import { createDaibaShots } from './daibaShots.js'
 import { createKurage, createKurageWander } from './kurage.js'
 import { createYanagi } from './yanagi.js'
 import { plantTrees } from './trees.js'
@@ -2348,6 +2349,8 @@ const sparkleFountains = SPARKLE_AT.map(({ lat, lon, edgeSeed }) => {
   const dir = dirOf(lat, lon)
   return createSparkleFountain({ scene, dir, ground: Math.max(groundAt(dir), R_OCEAN), edgeSeed })
 })
+// 台場の光の玉（daibaShots.js）: 台場の筒から青とオレンジの光の玉が尾を引いて飛び出し、高さ 100m で星を 1 周してアーチに戻る
+const daibaShots = createDaibaShots({ parent: coccolith, daiba: coccolith.getObjectByName('daiba'), rOcean: R_OCEAN })
 // 光の粒のクラゲ（kurage.js）: 光の粒の立ちのぼりの 2 か所の宙に、光でできたクラゲがふわふわ漂い、2 か所のあいだをゆっくり行ったり来たりする
 const kurage = createKurage({
   scene, from: dirOf(SPARKLE_AT[0].lat, SPARKLE_AT[0].lon), to: dirOf(SPARKLE_AT[1].lat, SPARKLE_AT[1].lon),
@@ -3036,6 +3039,7 @@ function animate() {
     microraptor.update()
     aominoumiushi.update()
     for (const f of sparkleFountains) f.update(now / 1000, camera, renderer)
+    daibaShots.update(now / 1000, camera, renderer)
     snowCloud.update(now / 1000, camera, renderer)
     confettiCloud.update(now / 1000, camera, renderer)
     hokkyoku.userData.update(now / 1000)
