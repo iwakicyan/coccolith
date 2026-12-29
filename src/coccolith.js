@@ -31,6 +31,7 @@ import { createBenchInstances, BENCH_BOUNDS } from '../my-3d-parts/landmark/benc
 import { createYane, YANE_BEAM_ANGLE, YANE_POST_BOTTOM } from '../my-3d-parts/landmark/yane.js'
 import { createMujin } from '../my-3d-parts/landmark/mujin.js'
 import { createDome, DENT_DOOR_Z, DENT_HALF_W, DENT_BACK, DENT_ENTER_Z } from '../my-3d-parts/landmark/dome.js'
+import { createDaiba, DAIBA } from '../my-3d-parts/landmark/daiba.js'
 import { createCloset } from '../my-3d-parts/parts/closet.js'
 import { mergeStatic } from '../my-3d-parts/parts/mergeStatic.js'
 import { addDoorGlow, addGroundGlow, addArchDoorGlow, addShapeDoorGlow } from './doorGlow.js'
@@ -1281,6 +1282,21 @@ export function createCoccolith({ renderer = null } = {}) {
       zone: { minX: -DENT_HALF_W, maxX: DENT_HALF_W, minZ: DENT_BACK - 1, maxZ: DENT_ENTER_Z },
     }
     colliders.push(dome)
+  }
+
+  // --- ランドマーク: 台場 daiba (lat=-25.0, lon=-180.0) ------------
+  // 海の上の人工島。正面（筒の向き・ローカル +Z）を北へ向ける
+  // 部品（1 = 1m、幅約 13.7m・前後約 16.8m）の DAIBA_SCALE 倍。土台の上の面を満潮の海面（R_OCEAN + 潮 1.5m）より 0.5m 上に出す
+  //   底（部品の y≈-4.43）は海底（半径 356m）より下へ届くので浮いて見えない
+  {
+    const DAIBA_SCALE = 2.2, TIDE = 1.5   // 大きさの倍率・潮でずれる海面の高さ（main.js の TIDE_SHIFT と同じ）
+    const wrapper = new THREE.Group()
+    const daiba = createDaiba()
+    daiba.scale.setScalar(DAIBA_SCALE)
+    wrapper.add(daiba)
+    placeOnSurface(group, wrapper, -25.0, -180.0, R_OCEAN + TIDE + 0.5 - DAIBA.TOP * DAIBA_SCALE)
+    daiba.rotation.y = northAngle(wrapper)
+    landmarkShadow(daiba, wrapper)
   }
 
   // --- ランドマーク: クローゼット (lat=61.0 から北へ 1.5m, lon=-180.0) ------------
