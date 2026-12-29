@@ -2351,6 +2351,22 @@ const sparkleFountains = SPARKLE_AT.map(({ lat, lon, edgeSeed }) => {
 })
 // 台場の光の玉（daibaShots.js）: 台場の筒から青とオレンジの光の玉が尾を引いて飛び出し、高さ 100m で星を 1 周してアーチに戻る
 const daibaShots = createDaibaShots({ parent: coccolith, daiba: coccolith.getObjectByName('daiba'), rOcean: R_OCEAN })
+// 台場の上を歩く（coccolith.js で地表と同じレイキャスト対象にしてある）。ボートで近づくと土台の斜面で浅くなり、降りて上陸できる
+//   台場の上では、一度に DAIBA_STEP_UP より高い所へは上がれない（六角柱の壁や筒に歩いて入ると、その上に乗ってしまうので手前で止める）
+//   階段の 1 段は約 1.1m、いちばん上の段から六角柱の上の面へは約 1.3m なので、階段からは上まで登れる
+const DAIBA_STEP_UP = 2.0   // (m)
+const _daibaObj = coccolith.getObjectByName('daiba')
+_daibaObj.updateWorldMatrix(true, false)
+const _daibaMeshes = new Set(_daibaObj.children)
+const _daibaDir = new THREE.Vector3().setFromMatrixPosition(_daibaObj.matrixWorld).normalize()
+const _daibaNear = Math.cos(60 / R_C)   // 台場から 60m 以内だけ見る
+const _daibaPrev = new THREE.Vector3()  // 動く前の sabちゃんの向き
+function daibaStepGuard() {
+  if (pDir.dot(_daibaDir) < _daibaNear) return
+  const hNew = getGroundHeight(pDir)
+  if (!_daibaMeshes.has(_groundHitObj)) return
+  if (hNew - getGroundHeight(_daibaPrev) > DAIBA_STEP_UP) pDir.copy(_daibaPrev)
+}
 // 光の粒のクラゲ（kurage.js）: 光の粒の立ちのぼりの 2 か所の宙に、光でできたクラゲがふわふわ漂い、2 か所のあいだをゆっくり行ったり来たりする
 const kurage = createKurage({
   scene, from: dirOf(SPARKLE_AT[0].lat, SPARKLE_AT[0].lon), to: dirOf(SPARKLE_AT[1].lat, SPARKLE_AT[1].lon),
@@ -2829,6 +2845,7 @@ function animate() {
     }
   } else {
     // --- 通常モード: sabちゃん追従3人称 ---
+    _daibaPrev.copy(pDir)
     if (rideUnder) { pDir.applyQuaternion(rideUnder.delta).normalize(); pFwd.applyQuaternion(rideUnder.delta).normalize() }
     const da = (SPEED * walkK(now / 1000) / R_C) * dt * (rasenOn ? RASEN_SPEED_K : 1) * (funes.riding ? RIDE_SPEED_K : 1)   // 螺旋階段の段の上・ボートに乗っている間はゆっくり
 
@@ -2862,6 +2879,7 @@ function animate() {
 
     benchSnap(dt, Math.abs(fbIn) > 0.01 || Math.abs(lrIn) > 0.01 || swAdv !== 0)   // ベンチの上では真ん中へ少し吸い付き、低くなる
     resolveColliders()
+    daibaStepGuard()   // 台場の上で高すぎる段差へは上がらない
     { const d = nearDoor(); if (d?.auto && !transitioning) enterInterior(d) }   // 近づいたら自動で入るドア
     rasenKeepInside()
     for (const ride of rides) ride.collide?.(pDir, COLLIDER_MARGIN + SAB_BODY_R)   // gondeer のティアラ（橋の手すりと同じ余白）

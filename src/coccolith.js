@@ -1297,6 +1297,9 @@ export function createCoccolith({ renderer = null } = {}) {
     placeOnSurface(group, wrapper, -25.0, -180.0, R_OCEAN + TIDE + DAIBA_ABOVE - DAIBA.TOP * DAIBA_SCALE)
     daiba.rotation.y = northAngle(wrapper) + Math.PI   // 南へ向ける
     landmarkShadow(daiba, wrapper)
+    // 上を歩ける（ボートで近づくと土台の斜面で浅くなって降りられる）。地表と同じレイキャスト対象にする
+    //   一度に上がれる段差は main.js で決める（六角柱の壁や筒に歩いて入っても上に乗らないように）
+    terrainMeshes.push(...daiba.children)
   }
 
   // --- ランドマーク: クローゼット (lat=61.0 から北へ 1.5m, lon=-180.0) ------------
