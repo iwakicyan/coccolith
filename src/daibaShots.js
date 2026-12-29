@@ -4,21 +4,23 @@ import { DAIBA_MUZZLES, DAIBA_ARCHES } from '../my-3d-parts/landmark/daiba.js'
 
 // ============================================================
 //  台場の筒から撃ち出す光の玉：右の筒から青、左の筒からオレンジの大きな光の玉が、尾を引きながら飛び出す
-//  海面から ALTITUDE の高さまで上がり、筒の向きのまま星を 1 周して、戻ってきたら反対側の後ろのアーチのへこみへ水平に滑り込んで消える
+//  海面から ALTITUDE の高さまでゆっくり上がり、筒の向きのまま星を 1 周して、戻ってきたら反対側の後ろのアーチのへこみへ水平に滑り込んで消える
 //    道すじ：台場の真上の向き n と、筒の向きを地面に沿わせた向き d で決まる大円（星の中心を通る平面の円）を 1 周する
-//      高さは、上がり始めは筒の口から急に上がって ALTITUDE で水平になり、最後はアーチの高さへ下りながら水平に近づく
+//      高さは、筒の口から筒の傾きのまま出て、だんだん水平に近づきながら CLIMB_DIST かけて ALTITUDE へ（折れ目なし）
+//      戻ってきたら DIVE_DIST かけて、水平からなめらかに下りはじめ、水平に戻りながらアーチの高さへ
 //      始めは筒の口、終わりはアーチの奥にぴったり合うよう、大円からのずれを始めと終わりだけ足す
+//    道すじの長さを測っておき、どこでも SPEED の速さで進む
 //    玉ごとに、尾は TRAIL_N 個の粒（少し前の時刻の位置）。後ろほど小さく、薄い。色を足し合わせて光らせる（AdditiveBlending）
-//    撃つ時刻は時刻だけで決まる（筒ごとに FIRE_EVERY 秒おき。左右は半分ずらす）。覚えておく状態はない
+//    左右の筒から同時に撃ち、2 つとも 1 周してアーチに入りきってから PAUSE 秒おいて次を撃つ。撃つ時刻は時刻だけで決まる（覚えておく状態はない）
 // ============================================================
 
 const ALTITUDE   = 100        // 上がる高さ（海面から m）
-const LAP_TIME   = 40         // 撃ってからアーチに戻るまで (s)
-const FIRE_EVERY = 8          // 同じ筒から次を撃つまで (s)
-const CLIMB      = 0.15       // 上がりきるまでの角度（rad。星の中心から見た角度。0.15 で地面に沿って約 55m）
-const DIVE       = 0.22       // 戻ってきて下りはじめる所からアーチまでの角度（rad。約 80m）
-const TRAIL_N    = 48         // 尾の粒の数（頭を含む）
-const TRAIL_TIME = 1.6        // 尾の長さ（何秒前の位置まで残すか）
+const SPEED      = 30         // 進む速さ (m/s)。1 周は約 2900m なので約 97 秒
+const PAUSE      = 1          // 2 つともアーチに入りきってから次を撃つまで (s)
+const CLIMB_DIST = 330        // 上がりきるまでに地面に沿って進む距離 (m)。筒の傾き（約 30°）で出て、ここで水平になる
+const DIVE_DIST  = 330        // 戻ってきて下りはじめる所からアーチまでの距離 (m)
+const TRAIL_N    = 64         // 尾の粒の数（頭を含む）
+const TRAIL_LEN  = 100        // 尾の長さ (m)
 const HEAD_SIZE  = 9          // 頭の粒の大きさ (m)
 const TAIL_SIZE  = 1.5        // 尾の端の粒の大きさ (m)
 const COLORS     = { [-1]: 0x3d8bff, [1]: 0xff8a2a }   // 右の筒（-x）= 青、左の筒（+x）= オレンジ
@@ -68,30 +70,47 @@ export function createDaibaShots({ parent, daiba, rOcean }) {
     const d = flat(dir).normalize()
     const arch = arches.reduce((best, a) => (a.dir.dot(d) < best.dir.dot(d) ? a : best))
     const r0 = pos.dot(n), r1 = arch.pos.dot(n)
+    // 上がりきるまでの角度：筒の傾きで出て水平になる 2 次の曲線（高さ h(u) = H (1 - (1-u)²)、出る所の傾き = 2H / 距離）を、筒の傾きに合わせて長さを決める
+    const tilt = Math.max(dir.dot(n), 0.05) / Math.max(flat(dir).length(), 0.05)   // 筒の傾き（tan）
+    const climb = Math.max(CLIMB_DIST, 2 * (rTop - r0) / tilt) / rTop
     return {
-      side: m.side, d, r0, r1, color: new THREE.Color(COLORS[m.side]),
+      side: m.side, d, r0, r1, climb, color: new THREE.Color(COLORS[m.side]),
       o0: flat(pos), o1: flat(arch.pos),   // 始め・終わりの、大円からのずれ
-      offset: m.side > 0 ? FIRE_EVERY / 2 : 0,
     }
   })
 
-  const TAU = Math.PI * 2
+  const TAU = Math.PI * 2, DIVE = DIVE_DIST / rTop
   const smooth = (a, b, x) => { const t = THREE.MathUtils.clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t) }
-  // s（0 = 筒の口 → 1 = アーチの奥）での位置
-  const at = (g, s, out) => {
-    const th = s * TAU
+  // 角度 th（0 = 筒の口 → 2π = アーチの奥。星の中心から見た、台場の真上からの角度）での位置
+  const pathAt = (g, th, out) => {
     let r = rTop
-    if (th < CLIMB) { const u = th / CLIMB; r = g.r0 + (rTop - g.r0) * (1 - (1 - u) ** 2) }   // 急に上がって水平に
-    else if (th > TAU - DIVE) { const u = (th - (TAU - DIVE)) / DIVE; r = g.r1 + (rTop - g.r1) * (1 - u) ** 2 }   // 下りながら水平に
+    if (th < g.climb) { const u = th / g.climb; r = g.r0 + (rTop - g.r0) * (1 - (1 - u) ** 2) }   // 筒の傾きで出て、だんだん水平に
+    else if (th > TAU - DIVE) r = g.r1 + (rTop - g.r1) * (1 - smooth(TAU - DIVE, TAU, th))   // 水平から下りはじめ、水平に戻りながらアーチの高さへ
     out.copy(n).multiplyScalar(Math.cos(th)).addScaledVector(g.d, Math.sin(th)).multiplyScalar(r)
-    out.addScaledVector(g.o0, 1 - smooth(0, CLIMB * 1.5, th))
-    out.addScaledVector(g.o1, smooth(TAU - DIVE * 1.2, TAU, th))
+    out.addScaledVector(g.o0, 1 - smooth(0, g.climb, th))
+    out.addScaledVector(g.o1, smooth(TAU - DIVE, TAU, th))
     return out
   }
+  // 道すじを細かく分けて長さを測る（進んだ距離 → 角度の表）。どこでも同じ速さで進めるため
+  const SEG = 4096, a = new THREE.Vector3(), b = new THREE.Vector3()
+  for (const g of guns) {
+    g.len = new Float32Array(SEG + 1)
+    pathAt(g, 0, a)
+    for (let j = 1; j <= SEG; j++) { pathAt(g, (j / SEG) * TAU, b); g.len[j] = g.len[j - 1] + a.distanceTo(b); a.copy(b) }
+    g.total = g.len[SEG]
+  }
+  // 進んだ距離 dist (m) での位置
+  const at = (g, dist, out) => {
+    let lo = 0, hi = SEG
+    while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (g.len[mid] <= dist) lo = mid; else hi = mid }
+    const f = (dist - g.len[lo]) / Math.max(g.len[hi] - g.len[lo], 1e-6)
+    return pathAt(g, ((lo + f) / SEG) * TAU, out)
+  }
+  const LAP_TIME = Math.max(...guns.map(g => g.total)) / SPEED   // 撃ってからアーチの奥に入るまで (s)
+  const TRAIL_TIME = TRAIL_LEN / SPEED
+  const PERIOD = LAP_TIME + TRAIL_TIME + PAUSE                  // 撃ってから次を撃つまで (s)
 
-  // 同時に飛んでいる玉の数の上限（筒ごと）
-  const perGun = Math.ceil((LAP_TIME + TRAIL_TIME) / FIRE_EVERY) + 1
-  const MAX = guns.length * perGun * TRAIL_N
+  const MAX = guns.length * TRAIL_N
   const pos = new Float32Array(MAX * 3), col = new Float32Array(MAX * 3), size = new Float32Array(MAX), alpha = new Float32Array(MAX)
   const geo = new THREE.BufferGeometry()
   geo.setAttribute('position', new THREE.BufferAttribute(pos, 3).setUsage(THREE.DynamicDrawUsage))
@@ -112,25 +131,20 @@ export function createDaibaShots({ parent, daiba, rOcean }) {
   function update(timeSec, camera, renderer) {
     uniforms.uPixel.value = pointPixelScale(camera, renderer)
     let k = 0
+    const age = timeSec % PERIOD   // 撃ってからの秒（左右同時に撃つ）
     for (const g of guns) {
-      const t = timeSec - g.offset
-      const last = Math.floor(t / FIRE_EVERY)
-      for (let shot = last; shot > last - perGun; shot--) {
-        const age = t - shot * FIRE_EVERY   // 撃ってからの秒
-        if (age < 0 || age > LAP_TIME + TRAIL_TIME) continue
         for (let i = 0; i < TRAIL_N; i++) {
           const f = i / (TRAIL_N - 1)   // 0 = 頭 → 1 = 尾の端
-          const s = (age - f * TRAIL_TIME) / LAP_TIME
-          if (s <= 0) continue   // まだ筒から出ていない
-          at(g, Math.min(s, 1), p)
+          const dist = (age - f * TRAIL_TIME) * SPEED   // 進んだ距離 (m)
+          if (dist <= 0) continue   // まだ筒から出ていない
+          at(g, Math.min(dist, g.total), p)
           pos[k * 3] = p.x; pos[k * 3 + 1] = p.y; pos[k * 3 + 2] = p.z
           col[k * 3] = g.color.r; col[k * 3 + 1] = g.color.g; col[k * 3 + 2] = g.color.b
           size[k] = HEAD_SIZE + (TAIL_SIZE - HEAD_SIZE) * Math.sqrt(f)
-          // 筒から出るときにふわっと現れ、アーチの奥に入ると消える。尾は後ろほど薄い
-          alpha[k] = smooth(0, 0.004, s) * (1 - smooth(0.993, 1, s)) * (1 - f) ** 1.5
+          // 筒から出るとき（最初の 10m）にふわっと現れ、アーチの奥に入る（最後の 8m）と消える。尾は後ろほど薄い
+          alpha[k] = smooth(0, 10, dist) * (1 - smooth(g.total - 8, g.total, dist)) * (1 - f) ** 1.5
           k++
         }
-      }
     }
     geo.setDrawRange(0, k)
     for (const name of ['position', 'aColor', 'aSize', 'aAlpha']) geo.attributes[name].needsUpdate = true
