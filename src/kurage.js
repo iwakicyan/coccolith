@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { rand, pointPixelScale } from './util.js'
+import { rand, glslFloat, pointPixelScale } from './util.js'
 import { R_C } from './constants.js'
 
 // ============================================================
@@ -46,8 +46,6 @@ const FOLLOW_WARP = 200         // これより離れたら（JUMP したとき�
 const TRAIL_V     = 1.5         // 触手がなびく長さに使う速さの上限 (m/s)。速く追いかけても触手が伸びすぎないように
 const COLORS   = [0xbfeeff, 0xffd0f0, 0xdcd0ff, 0xc8fff0, 0xfff0d8]   // クラゲの色（順番に使う）
 
-const f2 = v => v.toFixed(3)
-
 const vertexShader = /* glsl */ `
   uniform float uTime;
   uniform float uPixel;   // 画面の高さ / (2 tan(fov/2))。m の大きさを画面のピクセルにする
@@ -73,7 +71,7 @@ const vertexShader = /* glsl */ `
   const float TAU = 6.2831853;
   // 周期の中の位置 f での、ひと泳ぎの持ち上がり（0 → 1 → 0）
   float lift(float f) {
-    return f < ${f2(THRUST)} ? 1.0 - pow(1.0 - f / ${f2(THRUST)}, 2.0) : 1.0 - smoothstep(${f2(THRUST)}, 1.0, f);
+    return f < ${glslFloat(THRUST)} ? 1.0 - pow(1.0 - f / ${glslFloat(THRUST)}, 2.0) : 1.0 - smoothstep(${glslFloat(THRUST)}, 1.0, f);
   }
 #ifdef WANDER
   // 時刻 tt での、かさの位置（星の中心から）。fwd・side：その所の横向きの 2 方向
@@ -82,15 +80,15 @@ const vertexShader = /* glsl */ `
     vec3 ref = abs(d.y) < 0.9 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0);
     side = normalize(cross(d, ref));
     fwd = cross(side, d);
-    float h = 0.25 * sin(tt * 0.4 + aJelly.w * TAU) + lift(fract(tt / period + aJelly.y)) * ${f2(LIFT)} * aJelly.z;
+    float h = 0.25 * sin(tt * 0.4 + aJelly.w * TAU) + lift(fract(tt / period + aJelly.y)) * ${glslFloat(LIFT)} * aJelly.z;
     return aCenter + d * h - aVel * (uTime - tt);   // 少し前の時刻ほど、進んできた向きの後ろ
   }
 #else
   // 道の上の位置 s（0 = from, 1 = to）の地面の高さ
   float groundAt(float s) {
-    float x = clamp(s, 0.0, 1.0) * ${f2(GROUND_N - 1)};
+    float x = clamp(s, 0.0, 1.0) * ${glslFloat(GROUND_N - 1)};
     int i = int(floor(x));
-    int j = int(min(floor(x) + 1.0, ${f2(GROUND_N - 1)}));
+    int j = int(min(floor(x) + 1.0, ${glslFloat(GROUND_N - 1)}));
     return mix(uGround[i], uGround[j], fract(x));
   }
   // 時刻 tt での、旅の進み具合 s（0 = from, 1 = to）
@@ -110,21 +108,21 @@ const vertexShader = /* glsl */ `
     fwd = cross(side, d);
     // 散らばる所：漂っている所では広く、旅のあいだは道に寄る
     float mid = sin(3.14159 * s);   // 2 か所の真ん中ほど 1
-    float spread = mix(${f2(AREA_R)}, ${f2(TRAVEL_R)}, mid);
+    float spread = mix(${glslFloat(AREA_R)}, ${glslFloat(TRAVEL_R)}, mid);
     float ang = aJelly.x * TAU, r = sqrt(aJelly.y);
     vec2 off = vec2(cos(ang), sin(ang)) * r * spread;
-    off += ${f2(WANDER)} * vec2(sin(tt * 0.031 + aJelly.w * TAU), cos(tt * 0.027 + aJelly.w * 5.1));
+    off += ${glslFloat(WANDER)} * vec2(sin(tt * 0.031 + aJelly.w * TAU), cos(tt * 0.027 + aJelly.w * 5.1));
     off += 0.5 * vec2(sin(tt * 0.23 + aJelly.x * TAU), cos(tt * 0.19 + aJelly.y * TAU));
-    float h = mix(mix(${f2(HEIGHT[0])}, ${f2(TRAVEL_H[0])}, mid), mix(${f2(HEIGHT[1])}, ${f2(TRAVEL_H[1])}, mid), fract(aJelly.x * 7.31 + aJelly.y * 3.17)) + 1.2 * sin(tt * 0.05 + aJelly.w * TAU);
-    h += lift(fract(tt / period + aJelly.y)) * ${f2(LIFT)} * aJelly.z;
+    float h = mix(mix(${glslFloat(HEIGHT[0])}, ${glslFloat(TRAVEL_H[0])}, mid), mix(${glslFloat(HEIGHT[1])}, ${glslFloat(TRAVEL_H[1])}, mid), fract(aJelly.x * 7.31 + aJelly.y * 3.17)) + 1.2 * sin(tt * 0.05 + aJelly.w * TAU);
+    h += lift(fract(tt / period + aJelly.y)) * ${glslFloat(LIFT)} * aJelly.z;
     float R = groundAt(s) + h;
     return normalize(d * R + fwd * off.x + side * off.y) * R;
   }
 #endif
   void main() {
-    float period = mix(${f2(PULSE[0])}, ${f2(PULSE[1])}, aJelly.x);
+    float period = mix(${glslFloat(PULSE[0])}, ${glslFloat(PULSE[1])}, aJelly.x);
     float k = aPart.x;
-    float tt = uTime - k * ${f2(LAG)};
+    float tt = uTime - k * ${glslFloat(LAG)};
     vec3 fwd, side;
     vec3 p = jellyPos(tt, period, fwd, side);
     vec3 up = normalize(p);
@@ -136,7 +134,7 @@ const vertexShader = /* glsl */ `
       float rr = size * (0.24 - 0.08 * squash) * (1.0 + 0.04 * k);
       float sway = 0.06 * size * k * sin(uTime * 1.3 - k * 0.7 + aJelly.x * TAU);
       p += fwd * (cos(aPart.y) * rr + sway) + side * (sin(aPart.y) * rr + sway * 0.6);
-      p -= up * size * (0.18 + ${f2(SPACING)} * k);
+      p -= up * size * (0.18 + ${glslFloat(SPACING)} * k);
     }
     vec4 mv = modelViewMatrix * vec4(p, 1.0);
     gl_Position = projectionMatrix * mv;
@@ -149,10 +147,10 @@ const vertexShader = /* glsl */ `
     vRound = smoothstep(0.55, 0.9, abs(dot(normalize(mv.xyz), upV)));
     vUp = length(upV.xy) > 1e-3 ? normalize(upV.xy) : vec2(0.0, 1.0);
     if (k > 0.5) {
-      vAlpha *= (1.0 - 0.75 * k / ${f2(DOTS + 1)}) * 0.8;
+      vAlpha *= (1.0 - 0.75 * k / ${glslFloat(DOTS + 1)}) * 0.8;
       gl_PointSize = size * 0.16 * (1.0 - 0.05 * k) * uPixel / -mv.z;
     } else {
-      gl_PointSize = size * ${f2(1.4 * HALO / 1.6)} * uPixel / -mv.z;   // ドームのまわりのぼんやりした光の分も含めて大きめに
+      gl_PointSize = size * ${glslFloat(1.4 * HALO / 1.6)} * uPixel / -mv.z;   // ドームのまわりのぼんやりした光の分も含めて大きめに
     }
   }
 `
@@ -174,7 +172,7 @@ const fragmentShader = /* glsl */ `
       return;
     }
     // かさ：横から見ると下が平らなドーム、真下・真上から見るとまん丸。すぼまると細く（丸のときは小さく）なる。ふちが明るく、中はうっすら
-    q *= ${f2(HALO / 1.6)};                           // 粒を光の届く所まで大きくした分、ドームの大きさは変えない
+    q *= ${glslFloat(HALO / 1.6)};                           // 粒を光の届く所まで大きくした分、ドームの大きさは変えない
     q.y = -q.y;                                       // 画面の上を +
     q = vec2(dot(q, vec2(vUp.y, -vUp.x)), dot(q, vUp));   // クラゲの上の向きを +y にする
     // 横から見たドーム
@@ -186,10 +184,10 @@ const fragmentShader = /* glsl */ `
     float eR = length(q) / w;
     float capR = exp(-pow(eR / 0.35, 2.0)) * 0.3;
     float e = mix(eS, eR, vRound), cap = mix(capS, capR, vRound);
-    if (e > ${f2(HALO)}) discard;
+    if (e > ${glslFloat(HALO)}) discard;
     float rim  = exp(-pow((e - 0.9) / 0.1, 2.0));                       // ふちの光
     float fill = (1.0 - smoothstep(0.2, 1.0, e)) * 0.28;                 // 中のうっすらした光
-    float halo = pow(1.0 - smoothstep(0.9, ${f2(HALO)}, e), 1.5) * 0.14;                 // まわりのぼんやりした光
+    float halo = pow(1.0 - smoothstep(0.9, ${glslFloat(HALO)}, e), 1.5) * 0.14;                 // まわりのぼんやりした光
     float glow = rim * (0.8 + 0.3 * vSquash) + fill + cap + halo;
     gl_FragColor = vec4(vColor * glow * vAlpha, 1.0);
   }

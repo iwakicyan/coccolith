@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { rand } from './util.js'
+import { rand, move, tangent } from './util.js'
 import { createEbidoriInstances, EBIDORI_HEIGHT, EBIDORI_RING } from '../my-3d-parts/parts/ebidori.js'
 
 // ============================================================
@@ -30,13 +30,6 @@ const _ahead = new THREE.Vector3()
 const _m = new THREE.Matrix4()
 const _q = new THREE.Quaternion()
 const X = new THREE.Vector3(1, 0, 0), Z = new THREE.Vector3(0, 0, 1)
-
-// dir（星の中心からの向き）から、接する向き v へ dist (m) 進んだ向き
-function move(dir, v, dist, radius, out = new THREE.Vector3()) {
-  _axis.crossVectors(dir, v).normalize()
-  return out.copy(dir).applyAxisAngle(_axis, dist / radius).normalize()
-}
-const tangent = (v, dir) => v.addScaledVector(dir, -v.dot(dir)).normalize()
 
 // count: 数 / height: 高さ (m) / radius: 星の半径 (m) / spawnDir: 出る場所の真ん中（星の中心からの向き）。null なら星じゅうのランダムな所
 // getGround(dir): その向きの地面の高さ（星の中心から m）/ getSeaLevel(dir): その向きの海面の高さ（星の中心から m）

@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { smooth } from './util.js'
+import { smooth, progress, mulberry32 } from './util.js'
 import { createBirdInstances, birdFlapAngle } from '../my-3d-parts/parts/bird.js'
 
 // ============================================================
@@ -33,13 +33,6 @@ export const BIRD_FLIGHT = {
   CLIMB_D: 60,       // 飛び立ってから FLY_UP まで上がるあいだに進む距離（弧, m）。降りるときも同じ
 }
 
-// 一周のうち t 秒でどれだけ進んだか（0〜1）。始めの a 秒で速さが上がり、終わりの a 秒で止まる。あいだは同じ速さ
-const progress = (t, T, a) => {
-  const v = 1 / (T - a)
-  if (t < a) return v * t * t / (2 * a)
-  if (t > T - a) { const u = T - t; return 1 - v * u * u / (2 * a) }
-  return v * (t - a / 2)
-}
 
 export function createBirdFlight({ eda, perch = 0, flip = false, perchS = () => 30, flyS = BIRD_FLIGHT.FLY_S, phase = 0, flapPhase = 0 }) {
   const B = BIRD_FLIGHT
@@ -100,8 +93,7 @@ export function createBirdFlight({ eda, perch = 0, flip = false, perchS = () => 
 // 群れ：とまり場所を重ならないように選び、鳥ごとに向き・時間・始めの時点をばらす
 export function createBirdFlock({ scene, eda, count = BIRD_FLIGHT.COUNT, length = BIRD_FLIGHT.LENGTH, colors = null, set = 0, seed = 1 }) {
   const B = BIRD_FLIGHT
-  let s = (seed >>> 0) || 1   // 決まった乱数（mulberry32）
-  const rnd = () => { s |= 0; s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296 }
+  const rnd = mulberry32((seed >>> 0) || 1)   // 決まった乱数
   const rr = (a, b) => a + (b - a) * rnd()
   const spots = eda.userData.perches.map((p, i) => p.set === set ? i : -1).filter(i => i >= 0)
   for (let i = spots.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [spots[i], spots[j]] = [spots[j], spots[i]] }

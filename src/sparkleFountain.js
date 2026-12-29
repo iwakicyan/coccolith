@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { rand, pointPixelScale } from './util.js'
+import { rand, mulberry32, pointPixelScale } from './util.js'
 import { createNoise2D } from 'simplex-noise'
 
 // ============================================================
@@ -27,15 +27,6 @@ const WOBBLE    = 1.2           // ゆらゆら揺れる幅 (m)
 const COLORS    = [0xe2f9ff, 0xffecfa, 0xfff9dc, 0xede7ff, 0xffffff, 0xd6f4ff]   // 粒の色（順番に使う）
 
 
-// 種から決まる乱数（ノイズの形を毎回同じにする）
-function mulberry32(seed) {
-  return () => {
-    seed |= 0; seed = seed + 0x6D2B79F5 | 0
-    let t = Math.imul(seed ^ seed >>> 15, 1 | seed)
-    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t
-    return ((t ^ t >>> 14) >>> 0) / 4294967296
-  }
-}
 // 角度 a での縁の半径 (m)。ノイズを円周（cos a, sin a）の上で取るので、1 周してつなぎ目が出ない。細かい段ほど弱く重ねる
 function edgeRadiusOf(edgeSeed, edgeAmp = EDGE_AMP, edgeFreq = EDGE_FREQ) {
   const noise = createNoise2D(mulberry32(edgeSeed))

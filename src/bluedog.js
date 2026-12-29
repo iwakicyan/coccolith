@@ -2,10 +2,11 @@ import * as THREE from 'three'
 import { rand } from './util.js'
 import { createBluedogInstances, BLUEDOG_HEIGHT } from '../my-3d-parts/parts/bluedog.js'
 import { createBlobShadows } from './blobShadow.js'
+import { findLand, createWalker, wander, stepForward, placeWalker } from './walker.js'
 
 // ============================================================
 //  bluedog（my-3d-parts/parts/bluedog.js）を星の陸に出して歩き回らせる
-//  歩き方はドット絵の生き物（pixelSprite.js の createPixelSpriteWalkers）と同じ:
+//  歩き方は walker.js（baibai・カニ・カブトムシと共通）:
 //    歩く・立ち止まるを交互にくり返し、歩くあいだは少しずつ曲がる。PROBE_STEP 先の地面を測り、海なら向きを変える
 //  歩いているあいだは脚・体・しっぽを動かし（createBluedogWalk）、立ち止まるときはなめらかに元の形へ戻す
 //  全員をまとめて描く（createBluedogInstances。何匹でも描画 12 回）
@@ -28,7 +29,6 @@ const SHADOW_PTS   = [[0, 0.803], [0.5, 0.437], [0.355, 0], [0.5, -0.443], [0, -
 const SHADOW_W     = 2.0        // 影の幅（モデル単位。BLUEDOG_HEIGHT が全体の高さ）
 const SHADOW_Z     = -0.05      // 影の中心を前後にずらす量（モデル単位）
 
-const _right = new THREE.Vector3()
 const _axis  = new THREE.Vector3()
 const _next  = new THREE.Vector3()
 
@@ -37,6 +37,7 @@ const _next  = new THREE.Vector3()
 // spawn: { dir, fwd } スポーン地点（near のとき、この正面寄りに出す）/ near: true ならスポーン地点の近くに出す
 export function createBluedogWalkers({ scene, count = 1, height = 1, speed = 0.8, radius, getGround, waterLevel, spawn, near = false }) {
   const isWater = g => g < waterLevel
+  const land = { probe: PROBE_STEP, radius, getGround, isWater }
   const dogs = []
 
   // 影の板（全員ぶんを 1 回で描く）
@@ -50,33 +51,18 @@ export function createBluedogWalkers({ scene, count = 1, height = 1, speed = 0.8
   scene.add(inst.group)
 
   for (let i = 0; i < count; i++) {
-
-    const dir = new THREE.Vector3()
-    let ground
+    let at
     if (near && spawn) {
       const a = (Math.random() * 2 - 1) * NEAR_SPREAD
       const toward = _next.copy(spawn.fwd).applyAxisAngle(spawn.dir, a)
       _axis.crossVectors(spawn.dir, toward).normalize()
-      dir.copy(spawn.dir).applyAxisAngle(_axis, rand(NEAR_DIST) / radius).normalize()
-      ground = getGround(dir)
-    } else {
-      for (let n = 0; n < 200; n++) {
-        dir.randomDirection()
-        ground = getGround(dir)
-        if (!isWater(ground)) break
-      }
-    }
-    // 最初はスポーン地点のほうを向かせる（near のとき）。そうでなければランダム
-    const fwd = near && spawn
-      ? new THREE.Vector3().copy(spawn.dir).sub(dir)
-      : new THREE.Vector3().randomDirection()
-    fwd.addScaledVector(dir, -fwd.dot(dir)).normalize()
-    dogs.push({ matrix: new THREE.Matrix4(), dir, fwd, ground, ground0: ground, ground1: null, travel: 0, turn: 0, turnTarget: 0,
-      walking: false, timer: rand(STOP_TIME), animT: 0, amp: 0 })
+      const dir = spawn.dir.clone().applyAxisAngle(_axis, rand(NEAR_DIST) / radius).normalize()
+      at = { dir, ground: getGround(dir), fwd: spawn.dir.clone().sub(dir) }   // 最初はスポーン地点のほうを向かせる
+    } else at = findLand(land)
+    dogs.push(createWalker(at, { walking: false, timer: rand(STOP_TIME), animT: 0, amp: 0 }))
   }
 
   function update(dt) {
-    const da = speed / radius * dt
     for (let i = 0; i < dogs.length; i++) {
       const d = dogs[i]
       d.timer -= dt
@@ -85,30 +71,8 @@ export function createBluedogWalkers({ scene, count = 1, height = 1, speed = 0.8
         d.timer = rand(d.walking ? WALK_TIME : STOP_TIME)
       }
       if (d.walking) {
-        if (Math.random() < dt / TURN_CHANGE) d.turnTarget = (Math.random() * 2 - 1) * TURN_MAX
-        d.turn += (d.turnTarget - d.turn) * Math.min(1, dt * 2)
-        d.fwd.applyAxisAngle(d.dir, d.turn * dt)
-
-        // PROBE_STEP 先の地面を測る。海なら進まずに後ろ寄りへ向きを変える
-        _axis.crossVectors(d.dir, d.fwd).normalize()
-        if (d.ground1 === null) {
-          const ahead = getGround(_next.copy(d.dir).applyAxisAngle(_axis, PROBE_STEP / radius))
-          if (isWater(ahead)) d.fwd.applyAxisAngle(d.dir, Math.PI * (0.6 + Math.random() * 0.8))
-          else d.ground1 = ahead
-        }
-        // 前へ進み、高さは測った 2 地点のあいだをならす
-        if (d.ground1 !== null) {
-          d.dir.applyAxisAngle(_axis, da).normalize()
-          d.travel += speed * dt
-          if (d.travel >= PROBE_STEP) {
-            d.ground = d.ground0 = d.ground1
-            d.ground1 = null
-            d.travel = 0
-          } else {
-            d.ground = d.ground0 + (d.ground1 - d.ground0) * (d.travel / PROBE_STEP)
-          }
-        }
-        d.fwd.addScaledVector(d.dir, -d.fwd.dot(d.dir)).normalize()
+        wander(d, dt, TURN_MAX, TURN_CHANGE)
+        stepForward(d, speed * dt, land)
       }
 
       // 脚の動き：歩いているあいだは大きさを 1 へ、止まったら 0 へ寄せる（0 になったら元の形に戻して止める）
@@ -117,8 +81,7 @@ export function createBluedogWalkers({ scene, count = 1, height = 1, speed = 0.8
       if (d.amp > 0) d.animT += dt * speed * STEP_RATE / height
       else d.animT = 0
 
-      // 置く: local Y = 上、local Z = 前、原点 = 足元
-      d.matrix.makeBasis(_right.crossVectors(d.dir, d.fwd), d.dir, d.fwd).setPosition(_next.copy(d.dir).multiplyScalar(d.ground))
+      placeWalker(d)
       inst.set(i, d.matrix, d.animT, d.amp)
 
       // 影：足元の地面に、体と同じ向きで置く

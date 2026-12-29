@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { COUNTER_URL } from './visitCounter.js'
 import { t } from './i18n.js'
+import { todayJST } from './util.js'
 import { ITA_FACE } from '../my-3d-parts/parts/ita.js'
 
 // ============================================================
@@ -181,7 +182,6 @@ function setNotes(board, notes) {
 // --- コインを入れる -------------------------------------------
 const coinLayers = []   // 板ごとの紙のグループ（コインをドラッグして当てる先）
 const COINED_KEY = 'coccolith.noteCoins'   // 今日このブラウザでコインを入れた書き込み { day, ids }
-const todayJST = () => new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10)   // counter/worker.js と同じ式
 function coined() {
   try {
     const v = JSON.parse(localStorage.getItem(COINED_KEY))

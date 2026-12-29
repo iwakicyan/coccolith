@@ -4,3 +4,4 @@ shots/
 .DS_Store
 counter/.admin-key
 counter/.dev.vars
+dist/

@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { smooth } from './util.js'
+import { smooth, progress } from './util.js'
 import { createMicroraptor, createMicroraptorFlight, MICRORAPTOR_FLIGHT } from '../my-3d-parts/parts/microraptor.js'
 
 // ============================================================
@@ -27,13 +27,6 @@ export const MICRORAPTOR_TOUR = {
   CLIMB_D: 80,                // 飛び立ってから FLY_UP まで上がるあいだに進む距離 (m)。降りるときも同じ
 }
 
-// t 秒でどれだけ進んだか（0〜1）。始めの a 秒で速さが上がり、終わりの a 秒で止まる。あいだは同じ速さ（birdFlight.js と同じ）
-const progress = (t, T, a) => {
-  const v = 1 / (T - a)
-  if (t < a) return v * t * t / (2 * a)
-  if (t > T - a) { const u = T - t; return 1 - v * u * u / (2 * a) }
-  return v * (t - a / 2)
-}
 
 export function createMicroraptorTour({ plank, height = MICRORAPTOR_TOUR.HEIGHT }) {
   const C = MICRORAPTOR_TOUR

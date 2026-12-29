@@ -51,7 +51,6 @@ export function openFlowerCut(imageSrc, onOk) {
   if (editorEl) return
   let work = points.map(p => [...p])
 
-  const SVG = 'http://www.w3.org/2000/svg'
   const el = document.createElement('div')
   el.id = 'flower-cut'
   el.innerHTML = `

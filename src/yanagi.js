@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { rand, pointPixelScale } from './util.js'
+import { rand, glslFloat, pointPixelScale } from './util.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 
 // ============================================================
@@ -41,8 +41,6 @@ const LEAF_COLORS = [0x8aff9d, 0xb3ff7e, 0x76f4ba, 0xcbff90]   // すだれの�
 const WOOD_COLOR  = 0x5e4838      // 幹と枝の色
 const BRANCH_R    = [0.07, 0.025] // 枝の太さ（付け根・先）(m)
 
-const f2 = v => v.toFixed(3)
-
 const vertexShader = /* glsl */ `
   uniform float uTime;
   uniform float uPixel;   // 画面の高さ / (2 tan(fov/2))。m の大きさを画面のピクセルにする
@@ -61,17 +59,17 @@ const vertexShader = /* glsl */ `
     float t = aInfo.y, ph = aInfo.z;
     {
       // 風のゆれ：先ほど大きく、上から遅れて波が下へ伝わる
-      float tt = uTime - t * ${f2(LAG)};
+      float tt = uTime - t * ${glslFloat(LAG)};
       float tp = pow(t, 1.3);
       // 突風：風に沿った位置 s で、風下へ GUST_V で流れていく波（-1〜1）
       float s = uGustK.z + dot(aBase.xz, uWind);
-      float g = 0.6 * sin(s * uGustK.x - tt * ${f2(GUST_V)} * uGustK.x + uAcross * 0.03)
-              + 0.4 * sin(s * uGustK.y - tt * ${f2(GUST_V)} * uGustK.y + uAcross * 0.11 + 1.7);
+      float g = 0.6 * sin(s * uGustK.x - tt * ${glslFloat(GUST_V)} * uGustK.x + uAcross * 0.03)
+              + 0.4 * sin(s * uGustK.y - tt * ${glslFloat(GUST_V)} * uGustK.y + uAcross * 0.11 + 1.7);
       float gust = uWindK * (0.7 + 0.4 * g);   // いつもなびいていて（0.3〜1.1）、突風で強まり、合間で弱まる
       vec2 perp = vec2(-uWind.y, uWind.x);
       // 風下へなびく（なびいた分だけ先が少し持ち上がる）＋ 突風が強いほど大きくなるゆれ
-      float lean = ${f2(LEAN)} * tp * gust;
-      float a = ${f2(SWAY)} * tp * (0.5 + 0.8 * gust);
+      float lean = ${glslFloat(LEAN)} * tp * gust;
+      float a = ${glslFloat(SWAY)} * tp * (0.5 + 0.8 * gust);
       float along = lean + a * (0.7 * sin(tt * 0.8 + ph) + 0.3 * sin(tt * 1.7 + ph * 2.3));
       float side = a * 0.5 * sin(tt * 1.1 + ph * 3.1);
       p.xz += uWind * along + perp * side;
@@ -98,7 +96,7 @@ const fragmentShader = /* glsl */ `
     if (r > 1.0) discard;
     float soft = (1.0 - d) * (1.0 - d);
     float hard = (1.0 - smoothstep(0.6, 1.0, r)) * (0.85 + 0.15 * (1.0 - r));
-    float glow = mix(soft, hard, ${f2(LEAF_HARD)});
+    float glow = mix(soft, hard, ${glslFloat(LEAF_HARD)});
     gl_FragColor = vec4(vColor * glow * vAlpha, 1.0);
   }
 `

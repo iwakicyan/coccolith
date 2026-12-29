@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { smooth } from './util.js'
+import { smooth, progress, mulberry32 } from './util.js'
 import { createAominoumiushiSwarm, AOMINOUMIUSHI_FLAP } from '../my-3d-parts/parts/aominoumiushi.js'
 
 // ============================================================
@@ -50,15 +50,6 @@ export const AOMINOUMIUSHI_TOUR = {
   TSUE: { COUNT: 8 },
 }
 
-// t 秒でどれだけ進んだか（0〜1）。始めの a 秒で速さが上がり、終わりの a 秒で止まる。あいだは同じ速さ（microraptorFlight.js と同じ）
-const progress = (t, T, a) => {
-  const v = 1 / (T - a)
-  if (t < a) return v * t * t / (2 * a)
-  if (t > T - a) { const u = T - t; return 1 - v * u * u / (2 * a) }
-  return v * (t - a / 2)
-}
-// 決まった並びの乱数（seed ごとに同じ）
-const rng = seed => () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296 }
 const DEG = Math.PI / 180
 
 export function createAominoumiushiTour({ plank, lamps = [], tsues = [], count = AOMINOUMIUSHI_TOUR.COUNT, width = AOMINOUMIUSHI_TOUR.WIDTH }) {
@@ -91,7 +82,7 @@ export function createAominoumiushiTour({ plank, lamps = [], tsues = [], count =
   const intIn = (rand, [a, b]) => Math.round(a - 0.49 + (b - a + 0.98) * rand())
 
   const birds = perches.map((post, idx) => {
-    const rand = rng(idx * 7919 + 13)
+    const rand = mulberry32(idx * 7919 + 13)
     const between = ([a, b]) => a + (b - a) * rand()
     const LAPS = Math.round(between([C.LAPS[0] - 0.49, C.LAPS[1] + 0.49]))
     const WAVES = Math.round(between([C.WAVES[0] - 0.49, C.WAVES[1] + 0.49]))
@@ -110,7 +101,7 @@ export function createAominoumiushiTour({ plank, lamps = [], tsues = [], count =
   const L = C.LAMP
   const NORTH = new THREE.Vector3(0, 1, 0)
   const addLow = (tops, seed, step) => tops.forEach((top, j) => {
-    const rand = rng(j * 6151 + seed)
+    const rand = mulberry32(j * 6151 + seed)
     const LAPS = intIn(rand, L.LAPS), WAVES = intIn(rand, L.WAVES), SWAY = (L.SWAY[0] + (L.SWAY[1] - L.SWAY[0]) * rand()) * DEG
     const FLY_UP = L.FLY_UP[0] + (L.FLY_UP[1] - L.FLY_UP[0]) * rand()
     const offset = ((j * step) % tops.length + rand()) / tops.length * CYCLE

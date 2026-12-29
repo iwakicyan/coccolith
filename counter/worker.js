@@ -27,7 +27,7 @@ const URL_RE = /(https?:|www\.|[a-z0-9-]+\s*[.．。]\s*(com|net|org|jp|io|me|ly
 const halfWidth = t => t.replace(/[！-～]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0))
 const sha256 = async t => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t)))].map(b => b.toString(16).padStart(2, '0')).join('')
 
-// 日本時間の今日の日付（YYYY-MM-DD）。ページ側の visitCounter.js と同じ式
+// 日本時間の今日の日付（YYYY-MM-DD）。ページ側の src/util.js と同じ式
 const todayJST = () => new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10)
 
 export default {

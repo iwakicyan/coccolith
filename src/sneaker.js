@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { rand } from './util.js'
+import { rand, move, tangent } from './util.js'
 import { createSneakerInstances, sneakerFlapAngle, SNEAKER_HEIGHT, SNEAKER_HOP } from '../my-3d-parts/parts/sneaker.js'
 import { createBlobShadows, polygonShadow } from './blobShadow.js'
 
@@ -25,14 +25,6 @@ const _side = new THREE.Vector3()
 const _m = new THREE.Matrix4()
 const _q = new THREE.Quaternion()
 const X = new THREE.Vector3(1, 0, 0)
-
-// dir（星の中心からの向き）から、接する向き v へ dist (m) 進んだ向き
-function move(dir, v, dist, radius, out = new THREE.Vector3()) {
-  _axis.crossVectors(dir, v).normalize()
-  return out.copy(dir).applyAxisAngle(_axis, dist / radius).normalize()
-}
-// v を dir に接する向きにする
-const tangent = (v, dir) => v.addScaledVector(dir, -v.dot(dir)).normalize()
 
 // count: 足の組の数 / height: 高さ (m) / radius: 星の半径 (m)
 // getGround(dir): その向きの地面の高さ（星の中心から m）/ waterLevel: これより低い地面は海

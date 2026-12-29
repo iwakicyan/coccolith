@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { rand } from './util.js'
+import { rand, turnToward, tangentTo } from './util.js'
 import { createBlobShadows, polygonShadow } from './blobShadow.js'
 import { createFloatNotes } from './floatNotes.js'
 
@@ -283,16 +283,6 @@ const FOLLOW_DIST = 5
 const FOLLOW_GAIN = 2               // FOLLOW_DIST より離れた分 × これ (m/s) で近づく（followSpeed まで）
 const FOLLOW_ROAM_EDGE  = 1          // sabちゃんが止まっているとき、FOLLOW_DIST のこれだけ手前から内側へ向きを変える (m)
 const FOLLOW_ROAM_SLACK = 1         // 歩き回っていて FOLLOW_DIST からこれよりはみ出したら、sabちゃんの方へ戻る (m)
-// fwd を dir まわりに回して to（接平面の向き）へ、1 フレームに最大 maxAng だけ寄せる
-function turnToward(dir, fwd, to, maxAng) {
-  const ang = Math.atan2(_axis.crossVectors(fwd, to).dot(dir), fwd.dot(to))
-  fwd.applyAxisAngle(dir, Math.max(-maxAng, Math.min(maxAng, ang)))
-}
-// dir から target（どちらも単位ベクトル）への接平面の向きを out に入れる
-function tangentTo(dir, target, out) {
-  return out.copy(target).addScaledVector(dir, -target.dot(dir)).normalize()
-}
-
 // art: 絵のデータ / count: 数 / dot: ドット 1 つの大きさ (m) / speed: 歩く速さ (m/s) / radius: 惑星の半径 (m)
 // getGround(dir): 単位ベクトル dir の地点の地面の高さ（惑星中心から m） / waterLevel: 地面がこれより低ければ海 (m)
 // getSeaLevel(dir): dir の地点の海面の高さ（惑星中心から m。潮でずれる。泳ぐ絵だけが使う。なければ waterLevel）

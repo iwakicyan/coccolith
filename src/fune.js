@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { move, tangent } from './util.js'
 import { createFuneInstances, FUNE_HEIGHT } from '../my-3d-parts/landmark/fune.js'
 
 // ============================================================
@@ -37,20 +38,12 @@ const TELEPORT_DIST = 20        // 乗っている間に 1 フレームでこれ
 const RIPPLE_GAP = 4            // 波紋を出す間隔 (s)
 const GLOW       = 0.1          // 自発光の強さ（面の色に対して）
 
-const _axis = new THREE.Vector3()
 const _side = new THREE.Vector3()
 const _ahead = new THREE.Vector3()
 const _v = new THREE.Vector3()
 const _m = new THREE.Matrix4()
 const _q = new THREE.Quaternion()
 const X = new THREE.Vector3(1, 0, 0), Z = new THREE.Vector3(0, 0, 1)
-
-// dir（星の中心からの向き）から、接する向き v へ dist (m) 進んだ向き
-function move(dir, v, dist, radius, out = new THREE.Vector3()) {
-  _axis.crossVectors(dir, v).normalize()
-  return out.copy(dir).applyAxisAngle(_axis, dist / radius).normalize()
-}
-const tangent = (v, dir) => v.addScaledVector(dir, -v.dot(dir)).normalize()
 
 // count: 流れている状態で出る数 / shoreCount: 岸に着いた状態で出る数 / height: 高さ（底からマストのてっぺんまで, m）/ radius: 星の半径 (m)
 // getGround(dir)・getSeaLevel(dir): その向きの地面・海面の高さ（星の中心から m）
