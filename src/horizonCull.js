@@ -12,14 +12,42 @@ import * as THREE from 'three'
 export const HIDDEN_LAYER = 31
 
 const _sphere = new THREE.Sphere()
-const _cam    = new THREE.Vector3()
-const _toO    = new THREE.Vector3()
-const _v      = new THREE.Vector3()
+
+// 外接球がまるごと星の陰に入っているかを調べる（1 つずつ描かない判定は instanceCull.js でも使う）
+// radius: 星を隠すものとみなす球の半径 (m) / setCamera(camera): フレームのはじめに 1 回 / isBehind(sphere): 世界での外接球が隠れているか
+export function createHorizonTest(radius) {
+  const cam = new THREE.Vector3(), toO = new THREE.Vector3(), v = new THREE.Vector3()
+  let inside = false, tangent = 0, sinC = 0, cosC = 0
+  function setCamera(camera) {
+    camera.getWorldPosition(cam)
+    const d = cam.length()
+    // カメラが星の中にいたら何も隠さない
+    inside = d <= radius
+    if (inside) return
+    // 星が見える円錐の半分の角度 C の sin・cos。毎フレーム数百個を見るので、角度（acos・asin）は出さずに sin・cos のまま比べる
+    tangent = Math.sqrt(d * d - radius * radius)   // カメラから星の縁（地平線）までの距離
+    sinC = radius / d; cosC = tangent / d
+    toO.copy(cam).negate().divideScalar(d)
+  }
+  function isBehind(sphere) {
+    if (inside) return false
+    v.subVectors(sphere.center, cam)
+    const dist = v.length()
+    // 球がまるごと「星が見える円錐の中」で「地平線より遠い」なら、星の表面より奥にあって見えない
+    //   円錐の中: 中心の向きの角度 a ＋ 球の見かけの半径 asin(q) < C（q = 半径 / 距離）
+    //   → q < sin C のとき、cos a > cos(C − asin q) = cos C·√(1−q²) ＋ sin C·q と同じ
+    if (sphere.radius >= dist || dist - sphere.radius <= tangent) return false
+    const q = sphere.radius / dist
+    return q < sinC && v.dot(toO) / dist > cosC * Math.sqrt(1 - q * q) + sinC * q
+  }
+  return { setCamera, isBehind, get inside() { return inside } }
+}
 
 // scene: 見るシーン / radius: 星のいちばん低い表面より少し小さい半径 (m)。この球を隠すものとみなす
 // exclude: 隠さないもの（Set）
 export function createHorizonCull({ scene, radius, exclude = new Set() }) {
   const hidden = new Set()
+  const horizon = createHorizonTest(radius)
 
   function hide(o, on) {
     if (on === hidden.has(o)) return
@@ -28,31 +56,15 @@ export function createHorizonCull({ scene, radius, exclude = new Set() }) {
   }
 
   function update(camera) {
-    camera.getWorldPosition(_cam)
-    const d = _cam.length()
-    // カメラが星の中にいたら何も隠さない
-    if (d <= radius) { for (const o of [...hidden]) hide(o, false); return }
-    // 星が見える円錐の半分の角度 C の sin・cos。毎フレーム数百個を見るので、角度（acos・asin）は出さずに sin・cos のまま比べる
-    const tangent = Math.sqrt(d * d - radius * radius) // カメラから星の縁（地平線）までの距離
-    const sinC = radius / d, cosC = tangent / d
-    _toO.copy(_cam).negate().divideScalar(d)
+    horizon.setCamera(camera)
+    if (horizon.inside) { for (const o of [...hidden]) hide(o, false); return }
 
     scene.traverse(o => {
       if (!(o.isMesh || o.isPoints || o.isLine || o.isSprite) || o.frustumCulled === false || exclude.has(o)) return
       const bs = o.isInstancedMesh ? (o.boundingSphere ?? (o.computeBoundingSphere(), o.boundingSphere))
         : (o.geometry.boundingSphere ?? (o.geometry.computeBoundingSphere(), o.geometry.boundingSphere))
       _sphere.copy(bs).applyMatrix4(o.matrixWorld)
-      _v.subVectors(_sphere.center, _cam)
-      const dist = _v.length()
-      // 球がまるごと「星が見える円錐の中」で「地平線より遠い」なら、星の表面より奥にあって見えない
-      //   円錐の中: 中心の向きの角度 a ＋ 球の見かけの半径 asin(q) < C（q = 半径 / 距離）
-      //   → q < sin C のとき、cos a > cos(C − asin q) = cos C·√(1−q²) ＋ sin C·q と同じ
-      let behind = false
-      if (_sphere.radius < dist && dist - _sphere.radius > tangent) {
-        const q = _sphere.radius / dist
-        behind = q < sinC && _v.dot(_toO) / dist > cosC * Math.sqrt(1 - q * q) + sinC * q
-      }
-      hide(o, behind)
+      hide(o, horizon.isBehind(_sphere))
     })
     // シーンから外れたものは元のレイヤーに戻して忘れる
     for (const o of hidden) if (!o.parent) hide(o, false)

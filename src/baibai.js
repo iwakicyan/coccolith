@@ -108,5 +108,5 @@ export function createBaibaiWalkers({ scene, count = 1, height = 1, speed = 0.35
     inst.commit()
   }
 
-  return { update, walkers }
+  return { update, walkers, group: inst.group }
 }

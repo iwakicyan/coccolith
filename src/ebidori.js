@@ -116,5 +116,5 @@ export function createEbidoriFloaters({ scene, count = 3, height = 1.5, radius, 
   }
 
   update(0)
-  return { update, floaters }
+  return { update, floaters, group: inst.group }
 }

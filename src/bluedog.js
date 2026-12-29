@@ -128,5 +128,5 @@ export function createBluedogWalkers({ scene, count = 1, height = 1, speed = 0.8
     inst.commit()
   }
 
-  return { update, dogs }
+  return { update, dogs, group: inst.group }
 }

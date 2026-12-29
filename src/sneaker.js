@@ -140,5 +140,5 @@ export function createSneakerWalkers({ scene, count = 1, height = 1, radius, get
   }
 
   update(0)
-  return { update, pairs }
+  return { update, pairs, group: inst.group }
 }

@@ -105,5 +105,5 @@ export function createKaniWalkers({ scene, count = 20, height = 0.8, radius, get
     swarm.commit()
     shadows.commit()
   }
-  return { update, crabs }
+  return { update, crabs, group: swarm.group }
 }

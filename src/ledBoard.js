@@ -16,6 +16,7 @@ const FONT_PX   = 11     // 文字の大きさ（ドット）
 const MARGIN    = 3      // 左右の余白（ドット）
 const DOT       = 4      // 1 ドットのテクスチャ上の大きさ (px)
 const SPEED     = 14     // 流れる速さ（ドット/秒）
+const DRAW_GAP  = 1 / 15 - 0.01   // 描き直す間隔の下限 (s)。1 秒 15 回まで（流れるのは 1 秒 14 ドットなので、これより細かくしても変わらない）。フレームの間隔のゆらぎで 1 フレーム余計に待たないよう少し短く
 const PAUSE     = 2.0    // 頭と末尾で止まる時間（秒）
 const COLOR_DATE   = [255, 90, 40]    // 日付
 const COLOR_TEXT   = [255, 170, 30]   // 本文
@@ -101,7 +102,7 @@ export function addLedBoard(mesh, aspect, entries) {
   mat.emissiveMap = smile.tex
   mat.emissiveIntensity = 1.4
   mesh.material = mat
-  boards.push({ mesh, aspect, entries, smile, gauge: 0, full: null, showing: 'smile' })
+  boards.push({ mesh, aspect, entries, smile, gauge: 0, full: null, showing: 'smile', drawnT: -Infinity })
 }
 
 // 更新履歴の電光掲示板を作る
@@ -200,7 +201,8 @@ function draw(board, t) {
 
 // 毎フレーム呼ぶ（t: 経過秒、camera: 描くカメラ）
 // 画面に映っているあいだだけゲージを進め、埋まったら更新履歴に切り替える
-// 更新履歴は描き直すたびに大きなテクスチャを GPU へ送り直すので、画面に映っているときだけ動かす
+// 更新履歴は描き直すたびに大きなテクスチャを GPU へ送り直すので、画面に映っているときだけ、DRAW_GAP おきに動かす
+// 画面の枠の中でも、星の裏に隠れているとき（horizonCull.js がカメラのレイヤーから外している）は映っていないとみなす
 let _lastT = null
 export function updateLedBoards(t, camera) {
   const dt = _lastT === null ? 0 : Math.min(t - _lastT, 1)   // タブを裏にしていたあいだなどの長い空きでは一気に進めない
@@ -208,6 +210,7 @@ export function updateLedBoards(t, camera) {
   _viewProj.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
   _frustum.setFromProjectionMatrix(_viewProj)
   for (const b of boards) {
+    if (!b.mesh.layers.test(camera.layers)) continue
     const g = b.mesh.geometry
     if (!g.boundingSphere) g.computeBoundingSphere()
     if (!_frustum.intersectsSphere(_sphere.copy(g.boundingSphere).applyMatrix4(b.mesh.matrixWorld))) continue
@@ -219,6 +222,8 @@ export function updateLedBoards(t, camera) {
       b.showing = 'full'
       b.mesh.material.emissiveMap = b.full.tex   // 起動時に Lambert へ置き換わる（lambert.js）ので、今付いているマテリアルを切り替える
     }
+    if (t - b.drawnT < DRAW_GAP) continue
+    b.drawnT = t
     draw(b.full, t)
   }
 }

@@ -96,5 +96,5 @@ export function createKabutomushiWalkers({ scene, count = 15, height = 0.6, radi
     swarm.commit()
     shadows.commit()
   }
-  return { update, bugs }
+  return { update, bugs, group: swarm.group }
 }

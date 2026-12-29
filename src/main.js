@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import { t, onLangChange } from './i18n.js'   // index.html の文言を先に今の言語へ
 import { MeshBVH, acceleratedRaycast } from 'three-mesh-bvh'
 import { createHorizonCull, HIDDEN_LAYER } from './horizonCull.js'
+import { createInstanceCull } from './instanceCull.js'
 import { shotMode, startInOverview, applyStartPose, startWithLight, shotFrameRendered } from './shot.js'   // 画像の読み込み待ちのため先に読む
 import { vJoy, initJoysticks } from './joystick.js'
 import { createCompass, createVethIndicator } from './hud.js'
@@ -1560,10 +1561,18 @@ const closetMirrors = _glowSpots.filter(g => g.closet?.userData.mirror).map(g =>
   const mirror = g.closet.userData.mirror, uK = mirror.material.uniforms.reflectK
   return { mirror, uK, full: uK.value, dir: g.dir }
 })
-function updateClosetMirrors() {
+// 映り込み用のシェーダー（precompileClosetMirror）は、CLOSET_MIRROR_PREPARE (m) まで近づいたら裏で作り始める。できるまでは水色の板のまま、できたら CLOSET_MIRROR_FADE 秒で映り始める
+const CLOSET_MIRROR_PREPARE = 80, CLOSET_MIRROR_FADE = 0.5
+let mirrorState = 'none', mirrorFade = 0   // 'none' → 'preparing' → 'ready'
+function updateClosetMirrors(dt) {
+  if (mirrorState === 'ready') mirrorFade = Math.min(1, mirrorFade + dt / CLOSET_MIRROR_FADE)
   for (const m of closetMirrors) {
     const d = R_C * pDir.angleTo(m.dir)
-    const k = interior ? 0 : THREE.MathUtils.clamp((CLOSET_MIRROR_FAR - d) / (CLOSET_MIRROR_FAR - CLOSET_MIRROR_NEAR), 0, 1)
+    if (mirrorState === 'none' && !interior && !overviewMode && d < CLOSET_MIRROR_PREPARE) {
+      mirrorState = 'preparing'
+      precompileClosetMirror().then(() => { mirrorState = 'ready' })
+    }
+    const k = interior ? 0 : mirrorFade * THREE.MathUtils.clamp((CLOSET_MIRROR_FAR - d) / (CLOSET_MIRROR_FAR - CLOSET_MIRROR_NEAR), 0, 1)
     m.mirror.visible = k > 0
     m.uK.value = m.full * k * k * (3 - 2 * k)   // なめらかに
   }
@@ -2709,6 +2718,11 @@ plantTrees({
 // 地平線の向こう（星の裏）に隠れたものを描かない（horizonCull.js）。星はいちばん低い海底（356m）より少し小さい球とみなす
 // 地形メッシュは地面を測るレイキャストに使うので隠さない
 const horizonCull = createHorizonCull({ scene, radius: R_C - 4, exclude: new Set(terrainMeshes) })
+// まとめて描く生き物の群れも、画面の外・星の裏の 1 匹ずつを描かない（instanceCull.js）
+const instanceCull = createInstanceCull({
+  radius: R_C - 4,
+  groups: [bluedogs, baibais, sneakers, ebidoris, kanis, kabutomushis, ...birdFlocks].map(s => s.group),
+})
 
 function animate() {
   requestAnimationFrame(animate)
@@ -2721,7 +2735,7 @@ function animate() {
   const k30 = dt * TARGET_FPS   // 30fps のときの 1 フレームぶんを 1 とした進み（下の速さは 30fps で 1 フレームあたりの値）
 
   for (const c of closets) c.userData.update(dt)   // クローゼットの扉
-  updateClosetMirrors()   // クローゼットの鏡の映り込み（近づくと明転）
+  updateClosetMirrors(dt)   // クローゼットの鏡の映り込み（近づくと明転）
 
   // veth 自転 + 公転（2時間で1周）
   veth.rotation.y += 0.003 * k30
@@ -3078,6 +3092,7 @@ function animate() {
     for (const y of yanagis) y.update(now / 1000, dt, camera, renderer, _yanFeet, _yanTop)
     for (const f of spriteFlyers) f.update(dt, camera)
     horizonCull.update(camera)
+    instanceCull.update(camera, closetMirrors.some(m => m.mirror.visible))   // 鏡が出ているあいだは、画面の外のものも映るので残す
   }
   updateHeldInView()
   renderer.render(interior ? interior.def.scene : scene, camera)
@@ -3103,19 +3118,21 @@ Promise.race([whenNightEnvReady(), new Promise(r => setTimeout(r, ENV_WAIT_MAX))
   .then(() => setAvatar())   // 前に選んだアバター（Soren なら読み込んでから描き始める）
   .then(() => renderer.compileAsync(scene, camera))
   .catch(() => {})
-  .finally(() => { animate(); setTimeout(precompileClosetMirror, 1500) })
+  .finally(() => animate())
 
 // クローゼットの鏡（Reflector）は映り込みを別の絵（レンダーターゲット）に描く。絵へ描くときは出力の色空間が画面と違うので、
 // 景色のマテリアルが全部それ用のシェーダーを別に要る。鏡が初めて映った瞬間にそれを一斉に作ると固まるので、
-// 描き始めてから少しして、鏡の絵を描き先にした状態で裏でまとめてコンパイルしておく（compile の同期の部分だけ描き先を切り替える）
+// クローゼットに近づいたら（updateClosetMirrors）、鏡の絵を描き先にした状態で裏でまとめてコンパイルしておく（compile の同期の部分だけ描き先を切り替える）
+// できあがりを待つ Promise を返す。途中でマテリアルが片付けられると compileAsync が終わらないことがあるので、MIRROR_COMPILE_MAX で打ち切る
+const MIRROR_COMPILE_MAX = 4000   // (ms)
 function precompileClosetMirror() {
-  const mirror = closetMirrors[0]?.mirror
-  if (!mirror) return
+  const mirror = closetMirrors[0].mirror
   const prev = renderer.getRenderTarget()
   const shown = mirror.visible
   mirror.visible = false   // 鏡自身は映り込みに描かない（Reflector も描くときは隠す）
   renderer.setRenderTarget(mirror.getRenderTarget())
-  renderer.compileAsync(scene, camera).catch(() => {})
+  const compiled = renderer.compileAsync(scene, camera).catch(() => {})
   renderer.setRenderTarget(prev)
   mirror.visible = shown
+  return Promise.race([compiled, new Promise(r => setTimeout(r, MIRROR_COMPILE_MAX))])
 }
