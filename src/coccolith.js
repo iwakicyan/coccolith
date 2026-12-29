@@ -1285,17 +1285,17 @@ export function createCoccolith({ renderer = null } = {}) {
   }
 
   // --- ランドマーク: 台場 daiba (lat=-25.0, lon=-180.0) ------------
-  // 海の上の人工島。正面（筒の向き・ローカル +Z）を北へ向ける
-  // 部品（1 = 1m、幅約 13.7m・前後約 16.8m）の DAIBA_SCALE 倍。土台の上の面を満潮の海面（R_OCEAN + 潮 1.5m）より 0.5m 上に出す
+  // 海の上の人工島。正面（筒の向き・ローカル +Z）を南へ向ける
+  // 部品（1 = 1m、幅約 13.7m・前後約 16.8m）の DAIBA_SCALE 倍。土台の上の面は満潮の海面（R_OCEAN + 潮 1.5m）のぎりぎり上（DAIBA_ABOVE）
   //   底（部品の y≈-4.43）は海底（半径 356m）より下へ届くので浮いて見えない
   {
-    const DAIBA_SCALE = 2.2, TIDE = 1.5   // 大きさの倍率・潮でずれる海面の高さ（main.js の TIDE_SHIFT と同じ）
+    const DAIBA_SCALE = 2.64, TIDE = 1.5, DAIBA_ABOVE = 0.05   // 大きさの倍率・潮でずれる海面の高さ（main.js の TIDE_SHIFT と同じ）・満潮の海面から土台の上の面まで (m)
     const wrapper = new THREE.Group()
     const daiba = createDaiba()
     daiba.scale.setScalar(DAIBA_SCALE)
     wrapper.add(daiba)
-    placeOnSurface(group, wrapper, -25.0, -180.0, R_OCEAN + TIDE + 0.5 - DAIBA.TOP * DAIBA_SCALE)
-    daiba.rotation.y = northAngle(wrapper)
+    placeOnSurface(group, wrapper, -25.0, -180.0, R_OCEAN + TIDE + DAIBA_ABOVE - DAIBA.TOP * DAIBA_SCALE)
+    daiba.rotation.y = northAngle(wrapper) + Math.PI   // 南へ向ける
     landmarkShadow(daiba, wrapper)
   }
 
