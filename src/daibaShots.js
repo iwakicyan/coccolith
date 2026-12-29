@@ -15,11 +15,11 @@ import { DAIBA_MUZZLES, DAIBA_ARCHES } from '../my-3d-parts/landmark/daiba.js'
 //    撃つ時刻は時刻だけで決まる（覚えておく状態はない）
 // ============================================================
 
-const ALTITUDE   = 100        // 上がる高さ（海面から m）
+const ALTITUDE   = 120        // 上がる高さ（海面から m）
 const SPEED_START = 30        // 筒を出たときの速さ (m/s)
-const SPEED      = 20         // 上がりきってからの速さ (m/s)。1 周は約 2900m なので約 2 分半
+const SPEED      = 20         // 上がりきってからの速さ (m/s)。1 周は約 3000m なので約 2 分半
 const PAUSE      = 1          // アーチに入りきってから次を撃つまで (s)
-const CLIMB_DIST = 330        // 上がりきるまでに地面に沿って進む距離 (m)。筒の傾き（約 30°）で出て、ここで水平になる
+const CLIMB_DIST = 330        // 上がりきるまでに地面に沿って進む距離の最小 (m)。筒の傾き（約 30°）で出て水平になるのに要る距離（高度 120m なら約 400m）の方が長ければそちら
 const DIVE_DIST  = 330        // 戻ってきて下りはじめる所からアーチまでの距離 (m)
 const TRAIL_N    = 31         // 粒の数（頭 1 つ + 尾 30）
 const TRAIL_LEN  = 80         // 尾の長さ (m)
