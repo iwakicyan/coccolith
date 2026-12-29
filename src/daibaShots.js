@@ -21,8 +21,8 @@ const SPEED      = 20         // 上がりきってからの速さ (m/s)。1 周
 const PAUSE      = 1          // アーチに入りきってから次を撃つまで (s)
 const CLIMB_DIST = 330        // 上がりきるまでに地面に沿って進む距離 (m)。筒の傾き（約 30°）で出て、ここで水平になる
 const DIVE_DIST  = 330        // 戻ってきて下りはじめる所からアーチまでの距離 (m)
-const TRAIL_N    = 41         // 粒の数（頭 1 つ + 尾 40）
-const TRAIL_LEN  = 100        // 尾の長さ (m)
+const TRAIL_N    = 31         // 粒の数（頭 1 つ + 尾 30）
+const TRAIL_LEN  = 80         // 尾の長さ (m)
 const HEAD_SIZE  = 12         // 頭の粒の大きさ (m)
 const TAIL_SIZE  = 1.5        // 尾の端の粒の大きさ (m)
 const COLORS     = { [-1]: 0x3d8bff, [1]: 0xff8a2a }   // 頭の色。右の筒（-x）= 青、左の筒（+x）= オレンジ
