@@ -11,7 +11,7 @@ import { DAIBA_MUZZLES, DAIBA_ARCHES } from '../my-3d-parts/landmark/daiba.js'
 //      始めは筒の口、終わりはアーチの奥にぴったり合うよう、大円からのずれを始めと終わりだけ足す
 //    道すじの長さを測っておき、筒を出たときは SPEED_START、上がりきる（高度 ALTITUDE）までにだんだん SPEED へ落とし、あとは SPEED で進む
 //    玉ごとに、尾は TRAIL_N 個の粒（少し前の時刻の位置）。後ろほど小さく、薄い。色を足し合わせて光らせる（AdditiveBlending）
-//    右（青）と左（オレンジ）を交互に撃つ。飛んでいる玉はいつも 1 つで、アーチに入りきってから PAUSE 秒おいて反対の筒から次を撃つ
+//    右（青）と左（オレンジ）は半周期ずらして撃つ（交互に飛び出し、同時に 2 つ飛ぶ）。どちらも自分の玉がアーチに入りきってから PAUSE 秒おいて次を撃つ
 //    撃つ時刻は時刻だけで決まる（覚えておく状態はない）
 // ============================================================
 
@@ -23,21 +23,26 @@ const CLIMB_DIST = 330        // 上がりきるまでに地面に沿って進�
 const DIVE_DIST  = 330        // 戻ってきて下りはじめる所からアーチまでの距離 (m)
 const TRAIL_N    = 64         // 尾の粒の数（頭を含む）
 const TRAIL_LEN  = 100        // 尾の長さ (m)
-const HEAD_SIZE  = 9          // 頭の粒の大きさ (m)
+const HEAD_SIZE  = 12         // 頭の粒の大きさ (m)
 const TAIL_SIZE  = 1.5        // 尾の端の粒の大きさ (m)
-const COLORS     = { [-1]: 0x3d8bff, [1]: 0xff8a2a }   // 右の筒（-x）= 青、左の筒（+x）= オレンジ
+const COLORS     = { [-1]: 0x3d8bff, [1]: 0xff8a2a }   // 頭の色。右の筒（-x）= 青、左の筒（+x）= オレンジ
+const TAIL_COLORS = { [-1]: 0x0a3cff, [1]: 0xff4a00 }  // 尾の色（彩度を高く。粒が重なって足し合わさっても白くなりすぎないよう、弱い色の成分を少なく）
+const HEAD_WHITE = 0.6        // 頭の芯を白っぽくする割合（尾は後ろほど 0 に近づけて色を濃く）
 
 const vertexShader = /* glsl */ `
   uniform float uPixel;   // 画面の高さ / (2 tan(fov/2))。m の大きさを画面のピクセルにする
   attribute vec3 aColor;
+  attribute float aWhite;
   attribute float aSize;
   attribute float aAlpha;
   varying vec3 vColor;
   varying float vAlpha;
+  varying float vWhite;
   void main() {
     vec4 mv = modelViewMatrix * vec4(position, 1.0);
     gl_Position = projectionMatrix * mv;
     vColor = aColor;
+    vWhite = aWhite;
     vAlpha = aAlpha;
     gl_PointSize = aSize * uPixel / -mv.z;
   }
@@ -45,12 +50,13 @@ const vertexShader = /* glsl */ `
 const fragmentShader = /* glsl */ `
   varying vec3 vColor;
   varying float vAlpha;
+  varying float vWhite;
   void main() {
     vec2 q = gl_PointCoord * 2.0 - 1.0;
     float d = dot(q, q);
     if (d > 1.0) discard;
     float glow = (1.0 - d) * (1.0 - d);                       // 真ん中ほど明るい丸いぼかし
-    vec3 c = mix(vColor, vec3(1.0), glow * glow * 0.6) * glow;   // 芯は白っぽく
+    vec3 c = mix(vColor, vec3(1.0), glow * glow * vWhite) * glow;   // 芯は白っぽく（尾は白くしない）
     gl_FragColor = vec4(c * vAlpha, 1.0);
   }
 `
@@ -76,7 +82,7 @@ export function createDaibaShots({ parent, daiba, rOcean }) {
     const tilt = Math.max(dir.dot(n), 0.05) / Math.max(flat(dir).length(), 0.05)   // 筒の傾き（tan）
     const climb = Math.max(CLIMB_DIST, 2 * (rTop - r0) / tilt) / rTop
     return {
-      side: m.side, d, r0, r1, climb, color: new THREE.Color(COLORS[m.side]),
+      side: m.side, d, r0, r1, climb, color: new THREE.Color(COLORS[m.side]), tailColor: new THREE.Color(TAIL_COLORS[m.side]),
       o0: flat(pos), o1: flat(arch.pos),   // 始め・終わりの、大円からのずれ
     }
   })
@@ -124,16 +130,16 @@ export function createDaibaShots({ parent, daiba, rOcean }) {
     const f = (dist - g.len[lo]) / Math.max(g.len[hi] - g.len[lo], 1e-6)
     return pathAt(g, ((lo + f) / SEG) * TAU, out)
   }
-  const SHOT = Math.max(...guns.map(g => g.lap)) + TRAIL_LEN / SPEED + PAUSE   // 1 つ撃ってから反対の筒で次を撃つまで (s)
-  const CYCLE = SHOT * guns.length                                              // 右 → 左 → また右を撃つまで (s)
+  const SHOT = Math.max(...guns.map(g => g.lap)) + TRAIL_LEN / SPEED + PAUSE   // 同じ筒で撃ってから次を撃つまで (s)
 
   const MAX = guns.length * TRAIL_N
-  const pos = new Float32Array(MAX * 3), col = new Float32Array(MAX * 3), size = new Float32Array(MAX), alpha = new Float32Array(MAX)
+  const pos = new Float32Array(MAX * 3), col = new Float32Array(MAX * 3), size = new Float32Array(MAX), alpha = new Float32Array(MAX), white = new Float32Array(MAX)
   const geo = new THREE.BufferGeometry()
   geo.setAttribute('position', new THREE.BufferAttribute(pos, 3).setUsage(THREE.DynamicDrawUsage))
   geo.setAttribute('aColor', new THREE.BufferAttribute(col, 3).setUsage(THREE.DynamicDrawUsage))
   geo.setAttribute('aSize', new THREE.BufferAttribute(size, 1).setUsage(THREE.DynamicDrawUsage))
   geo.setAttribute('aAlpha', new THREE.BufferAttribute(alpha, 1).setUsage(THREE.DynamicDrawUsage))
+  geo.setAttribute('aWhite', new THREE.BufferAttribute(white, 1).setUsage(THREE.DynamicDrawUsage))
   geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), rTop + HEAD_SIZE)   // 星をぐるっと回るので星全体
 
   const uniforms = { uPixel: { value: 500 } }
@@ -143,15 +149,14 @@ export function createDaibaShots({ parent, daiba, rOcean }) {
   points.frustumCulled = false
   parent.add(points)
 
-  const p = new THREE.Vector3()
+  const p = new THREE.Vector3(), c = new THREE.Color()
   // timeSec: 秒 / camera・renderer: 粒の大きさを画面に合わせる
   function update(timeSec, camera, renderer) {
     uniforms.uPixel.value = pointPixelScale(camera, renderer)
     let k = 0
-    const ct = timeSec % CYCLE
     for (const [gi, g] of guns.entries()) {
-        const age = ct - gi * SHOT   // この筒が撃ってからの秒（右 → 左の順に SHOT 秒ずつずらす）
-        if (age < 0 || age >= SHOT) continue
+        const age = (timeSec - gi * SHOT / guns.length) % SHOT   // この筒が撃ってからの秒（右 → 左の順に半周期ずらす）
+        if (age < 0) continue
         const head = distAt(g, age)
         for (let i = 0; i < TRAIL_N; i++) {
           const f = i / (TRAIL_N - 1)   // 0 = 頭 → 1 = 尾の端
@@ -159,7 +164,9 @@ export function createDaibaShots({ parent, daiba, rOcean }) {
           if (dist <= 0) continue   // まだ筒から出ていない
           at(g, Math.min(dist, g.total), p)
           pos[k * 3] = p.x; pos[k * 3 + 1] = p.y; pos[k * 3 + 2] = p.z
-          col[k * 3] = g.color.r; col[k * 3 + 1] = g.color.g; col[k * 3 + 2] = g.color.b
+          c.copy(g.color).lerp(g.tailColor, smooth(0, 0.25, f))   // 頭のすぐ後ろから尾の濃い色へ
+          col[k * 3] = c.r; col[k * 3 + 1] = c.g; col[k * 3 + 2] = c.b
+          white[k] = HEAD_WHITE * (1 - smooth(0, 0.15, f))
           size[k] = HEAD_SIZE + (TAIL_SIZE - HEAD_SIZE) * Math.sqrt(f)
           // 筒から出るとき（最初の 10m）にふわっと現れ、アーチの奥に入る（最後の 8m）と消える。尾は後ろほど薄い
           alpha[k] = smooth(0, 10, dist) * (1 - smooth(g.total - 8, g.total, dist)) * (1 - f) ** 1.5
@@ -167,7 +174,7 @@ export function createDaibaShots({ parent, daiba, rOcean }) {
         }
     }
     geo.setDrawRange(0, k)
-    for (const name of ['position', 'aColor', 'aSize', 'aAlpha']) geo.attributes[name].needsUpdate = true
+    for (const name of ['position', 'aColor', 'aSize', 'aAlpha', 'aWhite']) geo.attributes[name].needsUpdate = true
   }
   return { points, update }
 }
