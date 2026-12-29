@@ -9,14 +9,16 @@ import { DAIBA_MUZZLES, DAIBA_ARCHES } from '../my-3d-parts/landmark/daiba.js'
 //      高さは、筒の口から筒の傾きのまま出て、だんだん水平に近づきながら CLIMB_DIST かけて ALTITUDE へ（折れ目なし）
 //      戻ってきたら DIVE_DIST かけて、水平からなめらかに下りはじめ、水平に戻りながらアーチの高さへ
 //      始めは筒の口、終わりはアーチの奥にぴったり合うよう、大円からのずれを始めと終わりだけ足す
-//    道すじの長さを測っておき、どこでも SPEED の速さで進む
+//    道すじの長さを測っておき、筒を出たときは SPEED_START、上がりきる（高度 ALTITUDE）までにだんだん SPEED へ落とし、あとは SPEED で進む
 //    玉ごとに、尾は TRAIL_N 個の粒（少し前の時刻の位置）。後ろほど小さく、薄い。色を足し合わせて光らせる（AdditiveBlending）
-//    左右の筒から同時に撃ち、2 つとも 1 周してアーチに入りきってから PAUSE 秒おいて次を撃つ。撃つ時刻は時刻だけで決まる（覚えておく状態はない）
+//    右（青）と左（オレンジ）を交互に撃つ。飛んでいる玉はいつも 1 つで、アーチに入りきってから PAUSE 秒おいて反対の筒から次を撃つ
+//    撃つ時刻は時刻だけで決まる（覚えておく状態はない）
 // ============================================================
 
 const ALTITUDE   = 100        // 上がる高さ（海面から m）
-const SPEED      = 30         // 進む速さ (m/s)。1 周は約 2900m なので約 97 秒
-const PAUSE      = 1          // 2 つともアーチに入りきってから次を撃つまで (s)
+const SPEED_START = 30        // 筒を出たときの速さ (m/s)
+const SPEED      = 20         // 上がりきってからの速さ (m/s)。1 周は約 2900m なので約 2 分半
+const PAUSE      = 1          // アーチに入りきってから次を撃つまで (s)
 const CLIMB_DIST = 330        // 上がりきるまでに地面に沿って進む距離 (m)。筒の傾き（約 30°）で出て、ここで水平になる
 const DIVE_DIST  = 330        // 戻ってきて下りはじめる所からアーチまでの距離 (m)
 const TRAIL_N    = 64         // 尾の粒の数（頭を含む）
@@ -98,6 +100,22 @@ export function createDaibaShots({ parent, daiba, rOcean }) {
     pathAt(g, 0, a)
     for (let j = 1; j <= SEG; j++) { pathAt(g, (j / SEG) * TAU, b); g.len[j] = g.len[j - 1] + a.distanceTo(b); a.copy(b) }
     g.total = g.len[SEG]
+    // 進んだ距離ごとの時刻（速さは上がりきるまでに SPEED_START → SPEED へなめらかに落とす）
+    const climbLen = g.len[Math.ceil((g.climb / TAU) * SEG)]
+    g.time = new Float32Array(SEG + 1)
+    for (let j = 1; j <= SEG; j++) {
+      const x = (g.len[j] + g.len[j - 1]) / 2, v = SPEED_START + (SPEED - SPEED_START) * smooth(0, climbLen, x)
+      g.time[j] = g.time[j - 1] + (g.len[j] - g.len[j - 1]) / v
+    }
+    g.lap = g.time[SEG]   // 撃ってからアーチの奥に着くまで (s)
+  }
+  // 撃ってからの秒 → 頭の進んだ距離 (m)。アーチに着いた後も SPEED で進めたことにする（尾が入りきるまで）
+  const distAt = (g, age) => {
+    if (age >= g.lap) return g.total + (age - g.lap) * SPEED
+    let lo = 0, hi = SEG
+    while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (g.time[mid] <= age) lo = mid; else hi = mid }
+    const f = (age - g.time[lo]) / Math.max(g.time[hi] - g.time[lo], 1e-6)
+    return g.len[lo] + (g.len[hi] - g.len[lo]) * f
   }
   // 進んだ距離 dist (m) での位置
   const at = (g, dist, out) => {
@@ -106,9 +124,8 @@ export function createDaibaShots({ parent, daiba, rOcean }) {
     const f = (dist - g.len[lo]) / Math.max(g.len[hi] - g.len[lo], 1e-6)
     return pathAt(g, ((lo + f) / SEG) * TAU, out)
   }
-  const LAP_TIME = Math.max(...guns.map(g => g.total)) / SPEED   // 撃ってからアーチの奥に入るまで (s)
-  const TRAIL_TIME = TRAIL_LEN / SPEED
-  const PERIOD = LAP_TIME + TRAIL_TIME + PAUSE                  // 撃ってから次を撃つまで (s)
+  const SHOT = Math.max(...guns.map(g => g.lap)) + TRAIL_LEN / SPEED + PAUSE   // 1 つ撃ってから反対の筒で次を撃つまで (s)
+  const CYCLE = SHOT * guns.length                                              // 右 → 左 → また右を撃つまで (s)
 
   const MAX = guns.length * TRAIL_N
   const pos = new Float32Array(MAX * 3), col = new Float32Array(MAX * 3), size = new Float32Array(MAX), alpha = new Float32Array(MAX)
@@ -131,11 +148,14 @@ export function createDaibaShots({ parent, daiba, rOcean }) {
   function update(timeSec, camera, renderer) {
     uniforms.uPixel.value = pointPixelScale(camera, renderer)
     let k = 0
-    const age = timeSec % PERIOD   // 撃ってからの秒（左右同時に撃つ）
-    for (const g of guns) {
+    const ct = timeSec % CYCLE
+    for (const [gi, g] of guns.entries()) {
+        const age = ct - gi * SHOT   // この筒が撃ってからの秒（右 → 左の順に SHOT 秒ずつずらす）
+        if (age < 0 || age >= SHOT) continue
+        const head = distAt(g, age)
         for (let i = 0; i < TRAIL_N; i++) {
           const f = i / (TRAIL_N - 1)   // 0 = 頭 → 1 = 尾の端
-          const dist = (age - f * TRAIL_TIME) * SPEED   // 進んだ距離 (m)
+          const dist = head - f * TRAIL_LEN   // 進んだ距離 (m)。尾は頭の後ろ TRAIL_LEN まで
           if (dist <= 0) continue   // まだ筒から出ていない
           at(g, Math.min(dist, g.total), p)
           pos[k * 3] = p.x; pos[k * 3 + 1] = p.y; pos[k * 3 + 2] = p.z
