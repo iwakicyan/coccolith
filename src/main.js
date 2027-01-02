@@ -1561,17 +1561,13 @@ const closetMirrors = _glowSpots.filter(g => g.closet?.userData.mirror).map(g =>
   const mirror = g.closet.userData.mirror, uK = mirror.material.uniforms.reflectK
   return { mirror, uK, full: uK.value, dir: g.dir }
 })
-// 映り込み用のシェーダー（precompileClosetMirror）は、CLOSET_MIRROR_PREPARE (m) まで近づいたら裏で作り始める。できるまでは水色の板のまま、できたら CLOSET_MIRROR_FADE 秒で映り始める
-const CLOSET_MIRROR_PREPARE = 80, CLOSET_MIRROR_FADE = 0.5
-let mirrorState = 'none', mirrorFade = 0   // 'none' → 'preparing' → 'ready'
+// 映り込み用のシェーダー（precompileClosetMirror）ができるまでは水色の板のまま、できたら CLOSET_MIRROR_FADE 秒で映り始める
+const CLOSET_MIRROR_FADE = 0.5
+let mirrorReady = false, mirrorFade = 0
 function updateClosetMirrors(dt) {
-  if (mirrorState === 'ready') mirrorFade = Math.min(1, mirrorFade + dt / CLOSET_MIRROR_FADE)
+  if (mirrorReady) mirrorFade = Math.min(1, mirrorFade + dt / CLOSET_MIRROR_FADE)
   for (const m of closetMirrors) {
     const d = R_C * pDir.angleTo(m.dir)
-    if (mirrorState === 'none' && !interior && !overviewMode && d < CLOSET_MIRROR_PREPARE) {
-      mirrorState = 'preparing'
-      precompileClosetMirror().then(() => { mirrorState = 'ready' })
-    }
     const k = interior ? 0 : mirrorFade * THREE.MathUtils.clamp((CLOSET_MIRROR_FAR - d) / (CLOSET_MIRROR_FAR - CLOSET_MIRROR_NEAR), 0, 1)
     m.mirror.visible = k > 0
     m.uK.value = m.full * k * k * (3 - 2 * k)   // なめらかに
@@ -3118,11 +3114,12 @@ Promise.race([whenNightEnvReady(), new Promise(r => setTimeout(r, ENV_WAIT_MAX))
   .then(() => setAvatar())   // 前に選んだアバター（Soren なら読み込んでから描き始める）
   .then(() => renderer.compileAsync(scene, camera))
   .catch(() => {})
-  .finally(() => animate())
+  .finally(() => { animate(); setTimeout(() => precompileClosetMirror().then(() => { mirrorReady = true }), 1500) })
 
 // クローゼットの鏡（Reflector）は映り込みを別の絵（レンダーターゲット）に描く。絵へ描くときは出力の色空間が画面と違うので、
 // 景色のマテリアルが全部それ用のシェーダーを別に要る。鏡が初めて映った瞬間にそれを一斉に作ると固まるので、
-// クローゼットに近づいたら（updateClosetMirrors）、鏡の絵を描き先にした状態で裏でまとめてコンパイルしておく（compile の同期の部分だけ描き先を切り替える）
+// 描き始めてから少しして、鏡の絵を描き先にした状態で裏でまとめてコンパイルしておく（compile の同期の部分だけ描き先を切り替える）
+// 近づいてから作ると、歩いている途中で引っかかる（遅い端末で 0.2 秒ほど）ので、起動してすぐのうちに済ませる
 // できあがりを待つ Promise を返す。途中でマテリアルが片付けられると compileAsync が終わらないことがあるので、MIRROR_COMPILE_MAX で打ち切る
 const MIRROR_COMPILE_MAX = 4000   // (ms)
 function precompileClosetMirror() {
